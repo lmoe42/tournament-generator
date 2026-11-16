@@ -1,0 +1,57 @@
+import { Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow } from '@mui/material';
+import React from 'react';
+
+import { Standing } from 'types';
+
+interface StandingsTableProps {
+  standings: Standing[];
+  showBuchholz?: boolean;
+  showLossesCount?: boolean;
+}
+
+const StandingsTable: React.FC<StandingsTableProps> = ({
+  standings,
+  showBuchholz = false,
+  showLossesCount = false,
+}) => (
+  <TableContainer component={Paper} variant="outlined">
+    <Table size="small">
+      <TableHead>
+        <TableRow>
+          <TableCell>Platz</TableCell>
+          <TableCell>Teilnehmer</TableCell>
+          <TableCell align="right">Spiele</TableCell>
+          <TableCell align="right">S</TableCell>
+          <TableCell align="right">U</TableCell>
+          <TableCell align="right">N</TableCell>
+          {showLossesCount && <TableCell align="right">Niederlagen</TableCell>}
+          <TableCell align="right">Punkte</TableCell>
+          {showBuchholz && <TableCell align="right">Buchholz</TableCell>}
+          <TableCell align="right">Scores</TableCell>
+          <TableCell align="right">Diff</TableCell>
+        </TableRow>
+      </TableHead>
+      <TableBody>
+        {standings.map((standing, index) => (
+          <TableRow key={standing.participant}>
+            <TableCell>{standing.place ?? index + 1}</TableCell>
+            <TableCell sx={{ fontWeight: 800 }}>{standing.participant}</TableCell>
+            <TableCell align="right">{standing.played}</TableCell>
+            <TableCell align="right">{standing.wins}</TableCell>
+            <TableCell align="right">{standing.draws}</TableCell>
+            <TableCell align="right">{standing.losses}</TableCell>
+            {showLossesCount && <TableCell align="right">{standing.lossesCount ?? standing.losses}</TableCell>}
+            <TableCell align="right">{standing.points}</TableCell>
+            {showBuchholz && <TableCell align="right">{standing.buchholz ?? 0}</TableCell>}
+            <TableCell align="right">
+              {standing.scoreFor}:{standing.scoreAgainst}
+            </TableCell>
+            <TableCell align="right">{standing.scoreDiff}</TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  </TableContainer>
+);
+
+export default StandingsTable;

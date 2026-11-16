@@ -1,4 +1,5 @@
 import { Tournament } from 'types';
+import { normalizeTournament } from 'logic/tournamentCore';
 
 const TOURNAMENTS_KEY = 'existingTournaments';
 
@@ -12,7 +13,7 @@ export const getExistingTournaments = (): Tournament[] => {
     }
 
     const parsed = JSON.parse(tournamentsString);
-    return Array.isArray(parsed) ? (parsed as Tournament[]) : [];
+    return Array.isArray(parsed) ? parsed.map((tournament) => normalizeTournament(tournament)) : [];
   } catch (error) {
     console.error('Failed to parse existing tournaments', error);
     return [];

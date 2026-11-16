@@ -7,6 +7,7 @@ import Trophy1 from 'assets/trophy1.svg';
 import Trophy2 from 'assets/trophy2.svg';
 import Trophy3 from 'assets/trophy3.svg';
 import { getTournament } from 'logic/persistence';
+import { TournamentTypes } from 'types';
 import { useNavigate } from 'react-router-dom';
 import { useParams } from 'react-router-dom';
 import { useWindowSize } from '@react-hook/window-size';
@@ -54,6 +55,16 @@ const TrophyCeremony = () => {
     navigate(`/tournament/${encodeURIComponent(tournament.name)}`);
   };
 
+  const placements =
+    tournament.type === TournamentTypes.STRONGMAN
+      ? tournament.participants.map((participant, index) => ({ participant, place: index + 1 }))
+      : tournament.placements && tournament.placements.length > 0
+      ? [...tournament.placements].sort((a, b) => a.place - b.place)
+      : [...tournament.standings]
+          .sort((a, b) => (a.place ?? Number.MAX_SAFE_INTEGER) - (b.place ?? Number.MAX_SAFE_INTEGER))
+          .map((standing, index) => ({ participant: standing.participant, place: standing.place ?? index + 1 }));
+  const podium = [1, 2, 3].map((place) => placements.find((placement) => placement.place === place));
+
   return (
     <Box display="flex" flexDirection="column" alignItems="center" width="100%" marginTop={8} p={4}>
       {confettiPieces > 0 && <Confetti width={width} height={height} numberOfPieces={confettiPieces} />}
@@ -63,7 +74,7 @@ const TrophyCeremony = () => {
         <Box display="flex" flexDirection="column" alignItems="center" position="relative" top={16}>
           <Box component="img" src={Trophy2} alt="Second Place Trophy" sx={{ width: 250 }} />
           <Typography variant="h6" mt={1} fontWeight="bold">
-            2. {tournament.participants[1]}
+            2. {podium[1]?.participant ?? '-'}
           </Typography>
         </Box>
 
@@ -71,7 +82,7 @@ const TrophyCeremony = () => {
         <Box display="flex" flexDirection="column" alignItems="center" position="relative" top={-16} zIndex={1}>
           <Box component="img" src={Trophy1} alt="First Place Trophy" sx={{ width: 300 }} />
           <Typography variant="h5" fontWeight="bold" mt={1}>
-            1. {tournament.participants[0]}
+            1. {podium[0]?.participant ?? '-'}
           </Typography>
         </Box>
 
@@ -79,18 +90,20 @@ const TrophyCeremony = () => {
         <Box display="flex" flexDirection="column" alignItems="center" position="relative" top={16}>
           <Box component="img" src={Trophy3} alt="Third Place Trophy" sx={{ width: 250 }} />
           <Typography variant="h6" fontWeight="bold" mt={1}>
-            3. {tournament.participants[2]}
+            3. {podium[2]?.participant ?? '-'}
           </Typography>
         </Box>
       </Stack>
 
       {/* Remaining Participants */}
       <Box mt={4}>
-        {tournament.participants.slice(3).map((participant, index) => (
-          <Typography key={participant} variant="body1" align="center" mt={1}>
-            {index + 4}. {participant}
-          </Typography>
-        ))}
+        {placements
+          .filter((placement) => placement.place > 3)
+          .map((placement) => (
+            <Typography key={placement.participant} variant="body1" align="center" mt={1}>
+              {placement.place}. {placement.participant}
+            </Typography>
+          ))}
 
         <Button
           variant="contained"

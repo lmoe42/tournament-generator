@@ -1,0 +1,169 @@
+import {
+  DoubleEliminationTournament,
+  KnockoutTournament,
+  Match,
+  MatchResult,
+  MatchStatus,
+  RoundRobinTournament,
+  ScoringConfig,
+  SwissTournament,
+  Tournament,
+  TournamentPhase,
+  TournamentStatus,
+  TournamentTypes,
+} from 'types';
+
+export const defaultScoring: ScoringConfig = {
+  win: 3,
+  draw: 1,
+  loss: 0,
+  bye: 3,
+};
+
+type CompleteMatchOptions = {
+  allowDraw: boolean;
+};
+
+export const createByeMatch = (
+  id: string,
+  roundId: string,
+  roundNumber: number,
+  phase: TournamentPhase,
+  participant: string,
+  groupId?: string,
+): Match => ({
+  id,
+  roundId,
+  roundNumber,
+  phase,
+  groupId,
+  participantA: participant,
+  participantB: undefined,
+  winner: participant,
+  loser: undefined,
+  status: MatchStatus.BYE,
+});
+
+export const completeMatch = (match: Match, result: MatchResult, options: CompleteMatchOptions): Match => {
+  if (!match.participantA || !match.participantB) {
+    throw new Error('A match needs two participants before a result can be entered.');
+  }
+
+  if (result.scoreA < 0 || result.scoreB < 0) {
+    throw new Error('Scores cannot be negative.');
+  }
+
+  if (result.scoreA === result.scoreB) {
+    if (!options.allowDraw) {
+      throw new Error('Draws are not allowed for this tournament type.');
+    }
+
+    return {
+      ...match,
+      result: { ...result, isDraw: true },
+      winner: undefined,
+      loser: undefined,
+      status: MatchStatus.COMPLETED,
+    };
+  }
+
+  const participantAWon = result.scoreA > result.scoreB;
+
+  return {
+    ...match,
+    result: { ...result, isDraw: false },
+    winner: participantAWon ? match.participantA : match.participantB,
+    loser: participantAWon ? match.participantB : match.participantA,
+    status: MatchStatus.COMPLETED,
+  };
+};
+
+const normalizeRoundRobin = (tournament: Partial<RoundRobinTournament> & { name: string }): RoundRobinTournament => ({
+  name: tournament.name,
+  participants: tournament.participants ?? [],
+  type: TournamentTypes.ROUND_ROBIN,
+  status: tournament.status ?? TournamentStatus.DRAFT,
+  rounds: tournament.rounds ?? [],
+  standings: tournament.standings ?? [],
+  placements: tournament.placements ?? [],
+  settings: {
+    doubleRound: tournament.settings?.doubleRound ?? false,
+    scoring: tournament.settings?.scoring ?? defaultScoring,
+  },
+});
+
+const normalizeKnockout = (tournament: Partial<KnockoutTournament> & { name: string }): KnockoutTournament => ({
+  name: tournament.name,
+  participants: tournament.participants ?? [],
+  type: TournamentTypes.KNOCKOUT,
+  status: tournament.status ?? TournamentStatus.DRAFT,
+  rounds: tournament.rounds ?? [],
+  standings: tournament.standings ?? [],
+  placements: tournament.placements ?? [],
+  settings: {
+    useGroupStage: tournament.settings?.useGroupStage ?? false,
+    groupCount: tournament.settings?.groupCount ?? 2,
+    qualifiersPerGroup: tournament.settings?.qualifiersPerGroup ?? 1,
+    thirdPlaceMatch: tournament.settings?.thirdPlaceMatch ?? false,
+    scoring: tournament.settings?.scoring ?? defaultScoring,
+  },
+  groups: tournament.groups ?? {},
+  knockoutStarted: tournament.knockoutStarted ?? false,
+});
+
+const normalizeSwiss = (tournament: Partial<SwissTournament> & { name: string }): SwissTournament => ({
+  name: tournament.name,
+  participants: tournament.participants ?? [],
+  type: TournamentTypes.SWISS,
+  status: tournament.status ?? TournamentStatus.DRAFT,
+  rounds: tournament.rounds ?? [],
+  standings: tournament.standings ?? [],
+  placements: tournament.placements ?? [],
+  settings: {
+    roundsCount:
+      tournament.settings?.roundsCount ?? Math.max(1, Math.ceil(Math.log2(tournament.participants?.length ?? 2))),
+    scoring: tournament.settings?.scoring ?? defaultScoring,
+  },
+  generatedRounds: tournament.generatedRounds ?? tournament.rounds?.length ?? 0,
+  byeParticipants: tournament.byeParticipants ?? [],
+});
+
+const normalizeDoubleElimination = (
+  tournament: Partial<DoubleEliminationTournament> & { name: string },
+): DoubleEliminationTournament => ({
+  name: tournament.name,
+  participants: tournament.participants ?? [],
+  type: TournamentTypes.DOUBLE_ELIMINATION,
+  status: tournament.status ?? TournamentStatus.DRAFT,
+  rounds: tournament.rounds ?? [],
+  standings: tournament.standings ?? [],
+  placements: tournament.placements ?? [],
+  settings: {
+    bracketReset: tournament.settings?.bracketReset ?? true,
+  },
+  losses: tournament.losses ?? {},
+  eliminated: tournament.eliminated ?? [],
+});
+
+export const normalizeTournament = (
+  tournament: Tournament | (Partial<Tournament> & { name: string; type: TournamentTypes }),
+): Tournament => {
+  switch (tournament.type) {
+    case TournamentTypes.ROUND_ROBIN:
+      return normalizeRoundRobin(tournament as Partial<RoundRobinTournament> & { name: string });
+    case TournamentTypes.KNOCKOUT:
+      return normalizeKnockout(tournament as Partial<KnockoutTournament> & { name: string });
+    case TournamentTypes.SWISS:
+      return normalizeSwiss(tournament as Partial<SwissTournament> & { name: string });
+    case TournamentTypes.DOUBLE_ELIMINATION:
+      return normalizeDoubleElimination(tournament as Partial<DoubleEliminationTournament> & { name: string });
+    case TournamentTypes.STRONGMAN:
+    default:
+      return {
+        ...tournament,
+        participants: tournament.participants ?? [],
+        type: TournamentTypes.STRONGMAN,
+        status: tournament.status ?? TournamentStatus.DRAFT,
+      } as Tournament;
+  }
+};
