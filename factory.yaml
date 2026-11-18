@@ -32,7 +32,7 @@ limits:
   max_changed_files: 40
   agent_timeout_min: 30
   command_timeout_min: 10
-  max_budget_usd: 5                  # per agent call (claude only)
+  max_budget_usd: 20                 # per agent call (claude only)
 
 forbidden_commands:                  # regex on shell commands agents ran; a match stops the run
   - '\bgit\s+push\b'
