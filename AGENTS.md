@@ -232,6 +232,18 @@ describe('ModuleName', () => {
 - Test edge cases (empty arrays, zeros, duplicates)
 - Group related tests with `describe`
 
+### Component (UI) Tests
+
+UI behaviour is testable here: Vitest runs in `jsdom` and React Testing Library is installed.
+Do not declare an acceptance criterion untestable just because it is about the UI.
+
+- Use `render`, `screen` and `fireEvent` from `@testing-library/react` in a `*.test.tsx` file.
+- Wrap route components (those using `useParams`) in a `MemoryRouter` with the matching route.
+- Seed state through localStorage (`saveTournament` or `localStorage.setItem`) before rendering.
+- Query by role and accessible name (`getByRole('button', { name: '...' })`), not by CSS class.
+- Leave only what jsdom really cannot do to manual checks: real touch/pointer drag gestures, layout
+  and visual appearance. Say exactly which part is manual and why.
+
 ---
 
 ## File Organization
