@@ -2,7 +2,7 @@
 id: 2026-11-16-weihnachtsturnier
 title: Weihnachtsturnier (A/B-Topf-Doppelturnier mit KO-Phase)
 status: approved         # draft | approved (only after explicit user approval)
-approved_at: 2026-11-16
+approved_at: 2026-11-25
 ---
 
 # Weihnachtsturnier (A/B-Topf-Doppelturnier mit KO-Phase)
@@ -46,7 +46,7 @@ die besten 8/16 ziehen in eine KO-Phase mit neu gelosten Teams ein.
 - **AC10** Given ein offenes Match, when ein Ergebnis eingegeben wird, then werden genau 3:0, 3:1, 3:2, 0:3, 1:3, 2:3 akzeptiert und alle anderen (inkl. Unentschieden, negative Werte, 4:2) mit einer Fehlermeldung abgelehnt.
 - **AC11** Given das Duell A1:A2 3:0, B1:B2 2:3, Team1(A1,B1):Team2(A2,B2) 1:3, when die Punkte berechnet werden, then hat A1 5, A2 4, B1 3 und B2 8 Punkte.
 - **AC12** Given ein Spieler mit Spieler-Freilos oder in einem Team mit Team-Freilos, when die Runde gewertet wird, then erhält er 5 Punkte und keine Siege oder Sätze.
-- **AC13** Given punktgleiche Spieler, when die Tabelle sortiert wird, then entscheiden nacheinander gewonnene Matches, Satzdifferenz (Einzel + Team-Match), dann ein gespeichertes Los; die Reihenfolge bleibt nach Neuladen gleich.
+- **AC13** Given punktgleiche Spieler, when die Tabelle sortiert wird, then entscheiden nacheinander gewonnene Matches, Satzdifferenz (Einzel + Team-Match), dann ein gespeichertes Los; die Reihenfolge bleibt nach Neuladen gleich. Das Los wird für jeden Spieler einmalig beim Start der Vorrunde als Zufallszahl gezogen und im Turnier gespeichert; das kleinere Los rangiert höher.
 - **AC14** Given die Vorrunde läuft, when ein bereits eingetragenes Ergebnis korrigiert wird, then werden Punkte und Tabelle neu berechnet; given die KO-Phase wurde gestartet, then sind Vorrunden-Ergebnisse nicht mehr änderbar.
 
 ### KO-Phase
