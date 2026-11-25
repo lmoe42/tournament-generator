@@ -28,6 +28,7 @@ paths:
 
 limits:
   review_rounds: 3                   # develop -> review cycles before giving up
+  test_review_rounds: 3              # write tests -> test review cycles before giving up
   fix_attempts: 3                    # failed done-commands fed back per round
   max_changed_files: 40
   agent_timeout_min: 30
