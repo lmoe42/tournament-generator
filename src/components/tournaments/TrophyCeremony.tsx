@@ -60,10 +60,20 @@ const TrophyCeremony = () => {
       ? tournament.participants.map((participant, index) => ({ participant, place: index + 1 }))
       : tournament.placements && tournament.placements.length > 0
       ? [...tournament.placements].sort((a, b) => a.place - b.place)
+      : tournament.type === TournamentTypes.CHRISTMAS
+      ? []
       : [...tournament.standings]
           .sort((a, b) => (a.place ?? Number.MAX_SAFE_INTEGER) - (b.place ?? Number.MAX_SAFE_INTEGER))
           .map((standing, index) => ({ participant: standing.participant, place: standing.place ?? index + 1 }));
-  const podium = [1, 2, 3].map((place) => placements.find((placement) => placement.place === place));
+  // In the christmas tournament a whole team shares a place, so the podium shows every player of a place.
+  // Other types keep showing a single name per place.
+  const sharesPlaces = tournament.type === TournamentTypes.CHRISTMAS;
+  const podium = [1, 2, 3].map((place) => {
+    const onPlace = placements
+      .filter((placement) => placement.place === place)
+      .map((placement) => placement.participant);
+    return onPlace.length === 0 ? '-' : sharesPlaces ? onPlace.join(', ') : onPlace[0];
+  });
 
   return (
     <Box display="flex" flexDirection="column" alignItems="center" width="100%" marginTop={8} p={4}>
@@ -74,7 +84,7 @@ const TrophyCeremony = () => {
         <Box display="flex" flexDirection="column" alignItems="center" position="relative" top={16}>
           <Box component="img" src={Trophy2} alt="Second Place Trophy" sx={{ width: 250 }} />
           <Typography variant="h6" mt={1} fontWeight="bold">
-            2. {podium[1]?.participant ?? '-'}
+            2. {podium[1]}
           </Typography>
         </Box>
 
@@ -82,7 +92,7 @@ const TrophyCeremony = () => {
         <Box display="flex" flexDirection="column" alignItems="center" position="relative" top={-16} zIndex={1}>
           <Box component="img" src={Trophy1} alt="First Place Trophy" sx={{ width: 300 }} />
           <Typography variant="h5" fontWeight="bold" mt={1}>
-            1. {podium[0]?.participant ?? '-'}
+            1. {podium[0]}
           </Typography>
         </Box>
 
@@ -90,7 +100,7 @@ const TrophyCeremony = () => {
         <Box display="flex" flexDirection="column" alignItems="center" position="relative" top={16}>
           <Box component="img" src={Trophy3} alt="Third Place Trophy" sx={{ width: 250 }} />
           <Typography variant="h6" fontWeight="bold" mt={1}>
-            3. {podium[2]?.participant ?? '-'}
+            3. {podium[2]}
           </Typography>
         </Box>
       </Stack>

@@ -1,6 +1,8 @@
+export * from './christmas';
 export * from './strongman';
 export * from './tournament';
 
+import type { ChristmasTournament } from './christmas';
 import type { StrongmanTournament } from './strongman';
 import type {
   DoubleEliminationTournament,
@@ -14,4 +16,5 @@ export type Tournament =
   | RoundRobinTournament
   | KnockoutTournament
   | SwissTournament
-  | DoubleEliminationTournament;
+  | DoubleEliminationTournament
+  | ChristmasTournament;

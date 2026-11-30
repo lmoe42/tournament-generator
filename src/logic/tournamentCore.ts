@@ -1,4 +1,5 @@
 import {
+  ChristmasTournament,
   DoubleEliminationTournament,
   KnockoutTournament,
   Match,
@@ -145,6 +146,24 @@ const normalizeDoubleElimination = (
   eliminated: tournament.eliminated ?? [],
 });
 
+const normalizeChristmas = (tournament: Partial<ChristmasTournament> & { name: string }): ChristmasTournament => ({
+  ...tournament,
+  name: tournament.name,
+  participants: tournament.participants ?? [],
+  type: TournamentTypes.CHRISTMAS,
+  status: tournament.status ?? TournamentStatus.DRAFT,
+  settings: {
+    thirdPlaceMatch: tournament.settings?.thirdPlaceMatch ?? false,
+    knockoutSize: tournament.settings?.knockoutSize ?? 8,
+    knockoutSizeChosen: tournament.settings?.knockoutSizeChosen ?? false,
+  },
+  pots: { A: tournament.pots?.A ?? [], B: tournament.pots?.B ?? [] },
+  preliminaryRounds: tournament.preliminaryRounds ?? [],
+  knockoutRounds: tournament.knockoutRounds ?? [],
+  lots: tournament.lots ?? {},
+  placements: tournament.placements ?? [],
+});
+
 export const normalizeTournament = (
   tournament: Tournament | (Partial<Tournament> & { name: string; type: TournamentTypes }),
 ): Tournament => {
@@ -157,6 +176,8 @@ export const normalizeTournament = (
       return normalizeSwiss(tournament as Partial<SwissTournament> & { name: string });
     case TournamentTypes.DOUBLE_ELIMINATION:
       return normalizeDoubleElimination(tournament as Partial<DoubleEliminationTournament> & { name: string });
+    case TournamentTypes.CHRISTMAS:
+      return normalizeChristmas(tournament as Partial<ChristmasTournament> & { name: string });
     case TournamentTypes.STRONGMAN:
     default:
       return {
