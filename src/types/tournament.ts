@@ -4,6 +4,7 @@ export enum TournamentTypes {
   KNOCKOUT = 'KO-Turnier',
   SWISS = 'Schweizer System',
   DOUBLE_ELIMINATION = 'Doppel-KO-System',
+  CHRISTMAS = 'Weihnachtsturnier',
 }
 
 export enum TournamentStatus {

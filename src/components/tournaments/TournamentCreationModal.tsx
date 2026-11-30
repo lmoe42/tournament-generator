@@ -14,6 +14,7 @@ import { visuallyHidden } from '@mui/utils';
 import React, { useState } from 'react';
 
 import { createTournament } from 'logic/persistence';
+import { createChristmasTournament } from 'logic/christmasTournament';
 import { createDoubleEliminationTournament } from 'logic/doubleEliminationTournament';
 import { createKnockoutTournament } from 'logic/knockoutTournament';
 import { createRoundRobinTournament } from 'logic/roundRobinTournament';
@@ -94,6 +95,8 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
         return createSwissTournament({ name, participants, roundsCount: swissRoundsCount });
       case TournamentTypes.DOUBLE_ELIMINATION:
         return createDoubleEliminationTournament({ name, participants, bracketReset });
+      case TournamentTypes.CHRISTMAS:
+        return createChristmasTournament({ name, participants, thirdPlaceMatch });
       case TournamentTypes.STRONGMAN:
       default:
         return {
@@ -271,6 +274,15 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
             fullWidth
             margin="normal"
             inputProps={{ min: 2 }}
+          />
+        )}
+
+        {selectedType === TournamentTypes.CHRISTMAS && (
+          <FormControlLabel
+            control={
+              <Switch checked={thirdPlaceMatch} onChange={(event) => setThirdPlaceMatch(event.target.checked)} />
+            }
+            label="Spiel um Platz 3"
           />
         )}
 

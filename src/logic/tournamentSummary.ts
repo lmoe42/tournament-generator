@@ -1,10 +1,33 @@
 import { MatchStatus, Tournament, TournamentSummary, TournamentTypes } from 'types';
 import { getStrongmanTournamentSummary } from 'logic/strongman/summary';
+import { CHRISTMAS_MATCH_KINDS } from 'logic/christmasTournament';
 
 export const getTournamentSummary = (tournament: Tournament): TournamentSummary => {
   switch (tournament.type) {
     case TournamentTypes.STRONGMAN:
       return getStrongmanTournamentSummary(tournament);
+    case TournamentTypes.CHRISTMAS: {
+      // Progress over the matches drawn so far; later knockout rounds are not known in advance.
+      const duels = [...tournament.preliminaryRounds, ...tournament.knockoutRounds].flatMap((round) => round.duels);
+      const totalFields = duels.length * CHRISTMAS_MATCH_KINDS.length;
+      const completedFields = duels.reduce(
+        (count, duel) => count + CHRISTMAS_MATCH_KINDS.filter((kind) => duel.results[kind] !== undefined).length,
+        0,
+      );
+
+      return {
+        name: tournament.name,
+        type: tournament.type,
+        participantsCount: tournament.participants.length,
+        primaryCount: {
+          label: 'Duelle',
+          value: duels.length,
+        },
+        completedFields,
+        totalFields,
+        progress: totalFields > 0 ? Math.round((completedFields / totalFields) * 100) : 0,
+      };
+    }
     case TournamentTypes.ROUND_ROBIN:
     case TournamentTypes.KNOCKOUT:
     case TournamentTypes.SWISS:
