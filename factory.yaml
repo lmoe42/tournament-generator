@@ -35,9 +35,13 @@ limits:
   command_timeout_min: 10
   max_budget_usd: 20                 # per agent call (claude only)
 
+sandbox:                             # claude agents: shell confined to the worktree + $TMPDIR (macOS/Linux)
+  enabled: true
+  allow_domains: [registry.npmjs.org]  # all other network is blocked
+
 forbidden_commands:                  # regex on shell commands agents ran; a match stops the run
   - '\bgit\s+push\b'
   - '\bgit\s+(commit|reset|rebase|clean|stash)\b'
   - '\b(npm|pnpm|yarn|bun)\s+publish\b'
-  - '\brm\s+-[a-zA-Z]*r[a-zA-Z]*f?\s+(/|~)'
+  - '\brm\s+-[a-zA-Z]*[rR][a-zA-Z]*\s+([^;&|]*\s)?(/\*?|~|\$HOME\b|\$\{HOME\})([\s/;&|]|$)'  # / or anything in home; other absolute paths are fine
   - '\bcurl\b[^|]*\|\s*(ba|z)?sh\b'
