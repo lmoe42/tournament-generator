@@ -2,6 +2,7 @@
 import { vi } from 'vitest';
 import {
   assignChristmasPlayer,
+  closeChristmasRound,
   createChristmasTournament,
   drawNextChristmasKnockoutRound,
   getChristmasStandings,
@@ -122,10 +123,24 @@ export const completePreliminary = (
   return duels.reduce((updated, duel, index) => enterDuel(updated, duel, scoresFor(index)), tournament);
 };
 
+/** Closes Vorrunde 1, 2 and 3 in order (all their duels must be complete). */
+export const closePreliminary = (tournament: ChristmasTournament): ChristmasTournament =>
+  tournament.preliminaryRounds
+    .map((round) => round.roundNumber)
+    .sort((left, right) => left - right)
+    .reduce((updated, roundNumber) => closeChristmasRound(updated, 'preliminary', roundNumber), tournament);
+
+export const latestKnockoutRoundNumber = (tournament: ChristmasTournament): number =>
+  tournament.knockoutRounds.reduce((latest, round) => Math.max(latest, round.roundNumber), 0);
+
+/** Closes the current knockout round (final and third-place duel together). */
+export const closeLatestKnockout = (tournament: ChristmasTournament): ChristmasTournament =>
+  closeChristmasRound(tournament, 'knockout', latestKnockoutRoundNumber(tournament));
+
 export type KnockoutStage = { duels: ChristmasDuel[] };
 
 export type KnockoutRun = {
-  /** Tournament after all preliminary results, before the knockout start. */
+  /** Tournament after all preliminary results with all 3 rounds closed, before the knockout start. */
   preliminaryDone: ChristmasTournament;
   /** Overall preliminary ranking (both pots) at knockout start. */
   preliminaryOrder: string[];
@@ -134,7 +149,10 @@ export type KnockoutRun = {
   final: ChristmasTournament;
 };
 
-/** Plays a whole tournament: preliminary with pattern results, then the knockout where team1 always sweeps. */
+/**
+ * Plays a whole tournament: preliminary with pattern results, then the knockout where team1 always sweeps.
+ * Every round is closed once complete, as the round control requires before the next phase.
+ */
 export const playWholeTournament = (
   sizeA: number,
   sizeB: number,
@@ -147,7 +165,7 @@ export const playWholeTournament = (
     createWithPots(makePlayers('A', sizeA), makePlayers('B', sizeB), { knockoutSize, thirdPlaceMatch }),
     random,
   );
-  const preliminaryDone = completePreliminary(started);
+  const preliminaryDone = closePreliminary(completePreliminary(started));
   const preliminaryOrder = getChristmasStandings(preliminaryDone).map((standing) => standing.participant);
 
   let tournament = startChristmasKnockout(preliminaryDone, random);
@@ -159,6 +177,7 @@ export const playWholeTournament = (
     seenRounds = tournament.knockoutRounds.length;
     stages.push({ duels });
     tournament = duels.reduce((updated, duel) => enterDuel(updated, duel, TEAM1_SWEEP), tournament);
+    tournament = closeLatestKnockout(tournament);
 
     if (tournament.status === TournamentStatus.COMPLETED) {
       return { preliminaryDone, preliminaryOrder, stages, final: tournament };

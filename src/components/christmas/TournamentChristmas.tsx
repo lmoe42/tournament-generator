@@ -3,6 +3,12 @@ import {
   Alert,
   Box,
   Button,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
   MenuItem,
   Paper,
   Stack,
@@ -15,30 +21,52 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
+import LockIcon from '@mui/icons-material/Lock';
+import LockOpenIcon from '@mui/icons-material/LockOpen';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import ShuffleIcon from '@mui/icons-material/Shuffle';
+import UndoIcon from '@mui/icons-material/Undo';
 import DuelCard from 'components/christmas/DuelCard';
 import PotAssignment from 'components/christmas/PotAssignment';
 import TournamentPageShell from 'components/tournaments/TournamentPageShell';
 import {
   assignChristmasPlayer,
+  canCloseChristmasRound,
   canDrawNextChristmasKnockoutRound,
+  canRedrawChristmasRound,
+  canReopenChristmasRound,
+  canResetChristmasToPots,
   canStartChristmasKnockout,
+  ChristmasPhase,
+  closeChristmasRound,
   drawNextChristmasKnockoutRound,
   getChristmasKnockoutRoundName,
   getChristmasKnockoutSizeOptions,
   getChristmasPotError,
   getChristmasStandings,
   getUnassignedChristmasPlayers,
+  hasChristmasPreliminaryResults,
   hasNextChristmasKnockoutRound,
   isChristmasDuelEditable,
+  isChristmasRoundClosed,
+  redrawChristmasRound,
+  reopenChristmasRound,
+  resetChristmasToPots,
   setChristmasKnockoutSize,
   startChristmasKnockout,
   startChristmasPreliminary,
   updateChristmasResult,
+  updateChristmasSetResults,
 } from 'logic/christmasTournament';
 import { saveTournament } from 'logic/persistence';
-import { ChristmasMatchKind, ChristmasPot, ChristmasRound, ChristmasTournament, TournamentStatus } from 'types';
+import {
+  ChristmasMatchKind,
+  ChristmasPot,
+  ChristmasRound,
+  ChristmasSetScore,
+  ChristmasTournament,
+  TournamentStatus,
+} from 'types';
 
 interface TournamentChristmasProps {
   initialTournament: ChristmasTournament;
@@ -49,18 +77,22 @@ const errorMessage = (error: unknown, fallback: string): string => (error instan
 const TournamentChristmas: React.FC<TournamentChristmasProps> = ({ initialTournament }) => {
   const [tournament, setTournament] = useState(initialTournament);
   const [error, setError] = useState('');
+  const [confirmReset, setConfirmReset] = useState(false);
 
   const updateTournament = (nextTournament: ChristmasTournament) => {
     setTournament(nextTournament);
     saveTournament(nextTournament);
   };
 
-  const run = (action: () => ChristmasTournament, fallback: string) => {
+  /** Returns true when the action succeeded and was saved. */
+  const run = (action: () => ChristmasTournament, fallback: string): boolean => {
     try {
       setError('');
       updateTournament(action());
+      return true;
     } catch (actionError) {
       setError(errorMessage(actionError, fallback));
+      return false;
     }
   };
 
@@ -73,6 +105,24 @@ const TournamentChristmas: React.FC<TournamentChristmasProps> = ({ initialTourna
       'Ergebnis konnte nicht gespeichert werden.',
     );
 
+  const handleSetResults = (duelId: string, kind: ChristmasMatchKind, sets: ChristmasSetScore[]) =>
+    run(
+      () => updateChristmasSetResults(tournament, duelId, kind, sets),
+      'Satzergebnisse konnten nicht gespeichert werden.',
+    );
+
+  const resetToPots = () =>
+    run(() => resetChristmasToPots(tournament), 'Zurück zur Topf-Einteilung ist nicht möglich.');
+
+  // Only ask when results would actually be lost.
+  const handleResetClick = () => {
+    if (hasChristmasPreliminaryResults(tournament)) {
+      setConfirmReset(true);
+    } else {
+      resetToPots();
+    }
+  };
+
   const isDraft = tournament.status === TournamentStatus.DRAFT;
   const potError = getChristmasPotError(tournament);
   const sizeOptions = getChristmasKnockoutSizeOptions(tournament.pots.A.length, tournament.pots.B.length);
@@ -81,6 +131,11 @@ const TournamentChristmas: React.FC<TournamentChristmasProps> = ({ initialTourna
 
   const actions = (
     <>
+      {canResetChristmasToPots(tournament) && (
+        <Button variant="outlined" startIcon={<UndoIcon />} onClick={handleResetClick}>
+          Zurück zur Topf-Einteilung
+        </Button>
+      )}
       {isDraft && (
         <Button
           variant="contained"
@@ -116,32 +171,126 @@ const TournamentChristmas: React.FC<TournamentChristmasProps> = ({ initialTourna
     </>
   );
 
-  const renderRound = (round: ChristmasRound, title: string) => (
-    <Paper key={round.id} variant="outlined" sx={{ p: 2 }}>
-      <Typography variant="h6" sx={{ mb: 1.5 }}>
-        {title}
-      </Typography>
-      <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' } }}>
-        {round.duels.map((duel) => (
-          <DuelCard
-            key={duel.id}
-            duel={duel}
-            editable={isChristmasDuelEditable(tournament, duel.id)}
-            onSubmit={handleResult}
-          />
-        ))}
-      </Box>
-      {(round.teamBye || round.playerBye !== undefined) && (
-        <Typography color="text.secondary" variant="body2" sx={{ mt: 1.5 }}>
-          Freilos (5 Punkte):{' '}
-          {[
-            ...(round.teamBye ? [`${round.teamBye.playerA} / ${round.teamBye.playerB}`] : []),
-            ...(round.playerBye !== undefined ? [round.playerBye] : []),
-          ].join(', ')}
+  const renderRoundControls = (round: ChristmasRound, phase: ChristmasPhase) => {
+    const { roundNumber } = round;
+    // Final and third-place duel form one knockout round; its controls are shown with the final.
+    if (round.thirdPlace) {
+      return (
+        <Typography color="text.secondary" variant="body2" sx={{ mb: 1.5 }}>
+          Wird zusammen mit dem Finale neu ausgelost und abgeschlossen.
         </Typography>
-      )}
-    </Paper>
-  );
+      );
+    }
+    if (isChristmasRoundClosed(tournament, phase, roundNumber)) {
+      return canReopenChristmasRound(tournament, phase, roundNumber) ? (
+        <Stack direction="row" spacing={1} sx={{ mb: 1.5 }}>
+          <Button
+            size="small"
+            startIcon={<LockOpenIcon />}
+            variant="outlined"
+            onClick={() =>
+              run(
+                () => reopenChristmasRound(tournament, phase, roundNumber),
+                'Runde konnte nicht wieder geöffnet werden.',
+              )
+            }
+          >
+            Runde wieder öffnen
+          </Button>
+        </Stack>
+      ) : null;
+    }
+
+    const canRedraw = canRedrawChristmasRound(tournament, phase, roundNumber);
+    const rounds = (phase === 'preliminary' ? tournament.preliminaryRounds : tournament.knockoutRounds).filter(
+      (candidate) => candidate.roundNumber === roundNumber,
+    );
+    const resultsEntered = rounds.some((candidate) =>
+      candidate.duels.some((duel) => Object.keys(duel.results).length > 0),
+    );
+
+    return (
+      <Stack spacing={1} sx={{ mb: 1.5 }}>
+        <Stack direction="row" spacing={1}>
+          <Button
+            size="small"
+            startIcon={<ShuffleIcon />}
+            variant="outlined"
+            disabled={!canRedraw}
+            onClick={() =>
+              run(
+                () => redrawChristmasRound(tournament, phase, roundNumber),
+                'Runde konnte nicht neu ausgelost werden.',
+              )
+            }
+          >
+            Runde neu auslosen
+          </Button>
+          <Button
+            size="small"
+            startIcon={<LockIcon />}
+            variant="contained"
+            disabled={!canCloseChristmasRound(tournament, phase, roundNumber)}
+            onClick={() =>
+              run(() => closeChristmasRound(tournament, phase, roundNumber), 'Runde konnte nicht abgeschlossen werden.')
+            }
+          >
+            Runde abschliessen
+          </Button>
+        </Stack>
+        {!canRedraw && resultsEntered && (
+          <Typography color="text.secondary" variant="body2">
+            Neu auslosen nicht möglich: In dieser Runde sind bereits Ergebnisse eingetragen.
+          </Typography>
+        )}
+      </Stack>
+    );
+  };
+
+  const renderRound = (round: ChristmasRound, title: string, phase: ChristmasPhase) => {
+    const headingId = `christmas-round-${round.id}`;
+    const closed = isChristmasRoundClosed(tournament, phase, round.roundNumber);
+
+    return (
+      <Paper
+        key={round.id}
+        component="section"
+        role="region"
+        aria-labelledby={headingId}
+        variant="outlined"
+        sx={{ p: 2 }}
+      >
+        <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+          <Typography id={headingId} variant="h6">
+            {title}
+          </Typography>
+          {closed && <Chip icon={<LockIcon />} label="Abgeschlossen" size="small" />}
+        </Stack>
+        {renderRoundControls(round, phase)}
+        <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' } }}>
+          {round.duels.map((duel) => (
+            <DuelCard
+              // The players are part of the key so that a redraw (same duel ids) resets the inputs.
+              key={`${duel.id}:${duel.team1.playerA}:${duel.team1.playerB}:${duel.team2.playerA}:${duel.team2.playerB}`}
+              duel={duel}
+              editable={isChristmasDuelEditable(tournament, duel.id)}
+              onSubmit={handleResult}
+              onSubmitSets={handleSetResults}
+            />
+          ))}
+        </Box>
+        {(round.teamBye || round.playerBye !== undefined) && (
+          <Typography color="text.secondary" variant="body2" sx={{ mt: 1.5 }}>
+            Freilos (5 Punkte):{' '}
+            {[
+              ...(round.teamBye ? [`${round.teamBye.playerA} / ${round.teamBye.playerB}`] : []),
+              ...(round.playerBye !== undefined ? [round.playerBye] : []),
+            ].join(', ')}
+          </Typography>
+        )}
+      </Paper>
+    );
+  };
 
   const knockoutRoundsNewestFirst = [...tournament.knockoutRounds].sort(
     (left, right) => right.roundNumber - left.roundNumber || Number(left.thirdPlace) - Number(right.thirdPlace),
@@ -196,8 +345,12 @@ const TournamentChristmas: React.FC<TournamentChristmasProps> = ({ initialTourna
       ) : (
         <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) 420px' } }}>
           <Stack spacing={2}>
-            {knockoutRoundsNewestFirst.map((round) => renderRound(round, getChristmasKnockoutRoundName(round)))}
-            {tournament.preliminaryRounds.map((round) => renderRound(round, `Vorrunde ${round.roundNumber}`))}
+            {knockoutRoundsNewestFirst.map((round) =>
+              renderRound(round, getChristmasKnockoutRoundName(round), 'knockout'),
+            )}
+            {tournament.preliminaryRounds.map((round) =>
+              renderRound(round, `Vorrunde ${round.roundNumber}`, 'preliminary'),
+            )}
           </Stack>
           <Paper variant="outlined" sx={{ p: 2, alignSelf: 'start' }}>
             <Typography variant="h6" sx={{ mb: 1 }}>
@@ -235,6 +388,31 @@ const TournamentChristmas: React.FC<TournamentChristmasProps> = ({ initialTourna
             </TableContainer>
           </Paper>
         </Box>
+      )}
+      {/* Mounted only while open: the closing transition would keep the page hidden from assistive tech. */}
+      {confirmReset && (
+        <Dialog open onClose={() => setConfirmReset(false)}>
+          <DialogTitle>Zurück zur Topf-Einteilung?</DialogTitle>
+          <DialogContent>
+            <DialogContentText>
+              Alle Vorrunden und Lose werden verworfen. Die bereits eingetragenen Ergebnisse gehen verloren. Die
+              Topf-Einteilung und die KO-Grösse bleiben erhalten.
+            </DialogContentText>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setConfirmReset(false)}>Abbrechen</Button>
+            <Button
+              color="error"
+              variant="contained"
+              onClick={() => {
+                setConfirmReset(false);
+                resetToPots();
+              }}
+            >
+              Zurücksetzen
+            </Button>
+          </DialogActions>
+        </Dialog>
       )}
     </TournamentPageShell>
   );
