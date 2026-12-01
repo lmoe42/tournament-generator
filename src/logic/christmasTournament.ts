@@ -1,8 +1,10 @@
 import {
   ChristmasDuel,
   ChristmasMatchKind,
+  ChristmasMatchResult,
   ChristmasPot,
   ChristmasRound,
+  ChristmasSetScore,
   ChristmasStanding,
   ChristmasTeam,
   ChristmasTournament,
@@ -12,6 +14,9 @@ import {
 } from 'types';
 
 type Random = () => number;
+
+/** A round is addressed by its phase and round number; a knockout number covers final and third-place duel. */
+export type ChristmasPhase = 'preliminary' | 'knockout';
 
 type CreateChristmasTournamentInput = {
   name: string;
@@ -34,6 +39,8 @@ const PRELIMINARY_ATTEMPTS_PER_BOUND = 60;
 const PRELIMINARY_MAX_INDIRECT_BOUND = 6;
 const PRELIMINARY_NODE_LIMIT = 4000;
 const KNOCKOUT_STEP_LIMIT = 3_000_000;
+const PRELIMINARY_REDRAW_STEP_LIMIT = 300_000;
+const PRELIMINARY_REDRAW_BYE_ATTEMPTS = 12;
 
 // ---------------------------------------------------------------------------------------------
 // Creation and pots
@@ -425,12 +432,62 @@ const latestKnockoutRounds = (tournament: ChristmasTournament): ChristmasRound[]
   return tournament.knockoutRounds.filter((round) => round.roundNumber === latest);
 };
 
-/** Results are editable in the preliminary until the knockout starts, in the knockout until the next draw. */
-export const isChristmasDuelEditable = (tournament: ChristmasTournament, duelId: string): boolean => {
-  if (tournament.preliminaryRounds.some((round) => round.duels.some((duel) => duel.id === duelId))) {
-    return tournament.knockoutRounds.length === 0;
+const roundsOf = (tournament: ChristmasTournament, phase: ChristmasPhase, roundNumber: number): ChristmasRound[] =>
+  (phase === 'preliminary' ? tournament.preliminaryRounds : tournament.knockoutRounds).filter(
+    (round) => round.roundNumber === roundNumber,
+  );
+
+const hasResults = (rounds: ChristmasRound[]): boolean =>
+  rounds.some((round) => round.duels.some((duel) => Object.keys(duel.results).length > 0));
+
+/**
+ * A round is closed when it carries the flag. Data saved before round control has no flags, so an
+ * earlier phase also counts as closed once a later one has started (Vorrunden once the knockout runs,
+ * a knockout round once the next is drawn, the final once the tournament is completed).
+ */
+export const isChristmasRoundClosed = (
+  tournament: ChristmasTournament,
+  phase: ChristmasPhase,
+  roundNumber: number,
+): boolean => {
+  const rounds = roundsOf(tournament, phase, roundNumber);
+  if (rounds.length === 0) {
+    return false;
   }
-  return latestKnockoutRounds(tournament).some((round) => round.duels.some((duel) => duel.id === duelId));
+  if (rounds.every((round) => round.closed)) {
+    return true;
+  }
+  if (phase === 'preliminary') {
+    return tournament.knockoutRounds.length > 0;
+  }
+  return roundNumber < latestKnockoutRoundNumber(tournament) || tournament.status === TournamentStatus.COMPLETED;
+};
+
+const findDuelRound = (
+  tournament: ChristmasTournament,
+  duelId: string,
+): { phase: ChristmasPhase; round: ChristmasRound } | undefined => {
+  const hasDuel = (round: ChristmasRound) => round.duels.some((duel) => duel.id === duelId);
+  const preliminary = tournament.preliminaryRounds.find(hasDuel);
+  if (preliminary) {
+    return { phase: 'preliminary', round: preliminary };
+  }
+  const knockout = tournament.knockoutRounds.find(hasDuel);
+  return knockout ? { phase: 'knockout', round: knockout } : undefined;
+};
+
+/**
+ * Results are editable while their round is open: in the preliminary until the knockout starts, in the
+ * knockout only in the current round.
+ */
+export const isChristmasDuelEditable = (tournament: ChristmasTournament, duelId: string): boolean => {
+  const found = findDuelRound(tournament, duelId);
+  if (!found || isChristmasRoundClosed(tournament, found.phase, found.round.roundNumber)) {
+    return false;
+  }
+  return found.phase === 'preliminary'
+    ? tournament.knockoutRounds.length === 0
+    : found.round.roundNumber === latestKnockoutRoundNumber(tournament);
 };
 
 export const getChristmasStandings = (tournament: ChristmasTournament): ChristmasStanding[] => {
@@ -535,6 +592,39 @@ const mapDuel = (
       : round,
   );
 
+const storeResult = (
+  tournament: ChristmasTournament,
+  duelId: string,
+  kind: ChristmasMatchKind,
+  result: ChristmasMatchResult,
+): ChristmasTournament => {
+  if (!CHRISTMAS_MATCH_KINDS.includes(kind)) {
+    throw new Error(`Unbekanntes Match ${kind}.`);
+  }
+
+  const exists = allDuels(tournament).some((duel) => duel.id === duelId);
+  if (!exists) {
+    throw new Error('Duell nicht gefunden.');
+  }
+  if (!isChristmasDuelEditable(tournament, duelId)) {
+    throw new Error(
+      'Dieses Ergebnis ist gesperrt, weil die Runde abgeschlossen ist oder die nächste Phase bereits ausgelost wurde.',
+    );
+  }
+
+  const update = (duel: ChristmasDuel): ChristmasDuel => ({
+    ...duel,
+    results: { ...duel.results, [kind]: result },
+  });
+
+  return withKnockoutOutcome({
+    ...tournament,
+    preliminaryRounds: mapDuel(tournament.preliminaryRounds, duelId, update),
+    knockoutRounds: mapDuel(tournament.knockoutRounds, duelId, update),
+  });
+};
+
+/** Enters a plain set score such as 3:2, without set points. */
 export const updateChristmasResult = (
   tournament: ChristmasTournament,
   duelId: string,
@@ -545,27 +635,60 @@ export const updateChristmasResult = (
   if (!isValidChristmasScore(scoreA, scoreB)) {
     throw new Error(`Ungültiges Ergebnis ${scoreA}:${scoreB}. Erlaubt sind 3:0, 3:1, 3:2, 0:3, 1:3 und 2:3.`);
   }
-  if (!CHRISTMAS_MATCH_KINDS.includes(kind)) {
-    throw new Error(`Unbekanntes Match ${kind}.`);
+  return storeResult(tournament, duelId, kind, { scoreA, scoreB });
+};
+
+/**
+ * Checks set points only generally (the sport is not fixed): integers >= 0, no tied set, exactly one
+ * side wins 3 sets and no set follows the 3rd set win. Returns the derived set score or an error message.
+ */
+export const deriveChristmasSetScore = (
+  sets: ChristmasSetScore[],
+): { scoreA: number; scoreB: number } | { error: string } => {
+  let scoreA = 0;
+  let scoreB = 0;
+
+  for (const [index, set] of sets.entries()) {
+    const number = index + 1;
+    if (scoreA === SETS_TO_WIN || scoreB === SETS_TO_WIN) {
+      return { error: `Ungültige Satzergebnisse: Nach dem ${SETS_TO_WIN}. Satzgewinn folgt kein weiterer Satz.` };
+    }
+    if (![set.scoreA, set.scoreB].every((value) => Number.isInteger(value) && value >= 0)) {
+      return { error: `Ungültige Satzpunkte in Satz ${number}: erlaubt sind nur ganze Zahlen ab 0.` };
+    }
+    if (set.scoreA === set.scoreB) {
+      return { error: `Ungültige Satzpunkte: Satz ${number} ist unentschieden (${set.scoreA}:${set.scoreB}).` };
+    }
+    if (set.scoreA > set.scoreB) {
+      scoreA += 1;
+    } else {
+      scoreB += 1;
+    }
   }
 
-  const exists = allDuels(tournament).some((duel) => duel.id === duelId);
-  if (!exists) {
-    throw new Error('Duell nicht gefunden.');
+  if (scoreA !== SETS_TO_WIN && scoreB !== SETS_TO_WIN) {
+    return {
+      error: `Ungültige Satzergebnisse (${scoreA}:${scoreB}): Ein Spieler muss genau ${SETS_TO_WIN} Sätze gewinnen.`,
+    };
   }
-  if (!isChristmasDuelEditable(tournament, duelId)) {
-    throw new Error('Dieses Ergebnis ist gesperrt, weil die nächste Phase bereits ausgelost wurde.');
+  return { scoreA, scoreB };
+};
+
+/** Enters the points of each set; the set score is derived from them and stored together with the sets. */
+export const updateChristmasSetResults = (
+  tournament: ChristmasTournament,
+  duelId: string,
+  kind: ChristmasMatchKind,
+  sets: ChristmasSetScore[],
+): ChristmasTournament => {
+  const derived = deriveChristmasSetScore(sets);
+  if ('error' in derived) {
+    throw new Error(derived.error);
   }
-
-  const update = (duel: ChristmasDuel): ChristmasDuel => ({
-    ...duel,
-    results: { ...duel.results, [kind]: { scoreA, scoreB } },
-  });
-
-  return withKnockoutOutcome({
-    ...tournament,
-    preliminaryRounds: mapDuel(tournament.preliminaryRounds, duelId, update),
-    knockoutRounds: mapDuel(tournament.knockoutRounds, duelId, update),
+  return storeResult(tournament, duelId, kind, {
+    scoreA: derived.scoreA,
+    scoreB: derived.scoreB,
+    sets: sets.map(({ scoreA, scoreB }) => ({ scoreA, scoreB })),
   });
 };
 
@@ -577,14 +700,22 @@ export const canStartChristmasKnockout = (tournament: ChristmasTournament): bool
   tournament.status === TournamentStatus.RUNNING &&
   tournament.knockoutRounds.length === 0 &&
   tournament.preliminaryRounds.length > 0 &&
-  tournament.preliminaryRounds.every(isRoundComplete);
+  tournament.preliminaryRounds.every(
+    (round) => isRoundComplete(round) && isChristmasRoundClosed(tournament, 'preliminary', round.roundNumber),
+  );
 
 /**
  * Branch and bound over all draws of k A and k B players into k teams and k/2 duels. Minimises
  * lexicographically (partner, direct, indirect) repeats against the history, each relation of the new
  * draw counting once. Exhaustive for small k; for large k the step limit may stop it at the best draw found.
  */
-const drawKnockoutDuels = (playersA: string[], playersB: string[], history: History, random: Random): DuelDraft[] => {
+const drawKnockoutDuels = (
+  playersA: string[],
+  playersB: string[],
+  history: History,
+  random: Random,
+  stepLimit = KNOCKOUT_STEP_LIMIT,
+): DuelDraft[] => {
   const orderA = shuffle(playersA, random);
   const orderB = shuffle(playersB, random);
   // Counts per category are at most k <= 16, so base 64 keeps the categories lexicographic.
@@ -597,7 +728,7 @@ const drawKnockoutDuels = (playersA: string[], playersB: string[], history: Hist
   let steps = 0;
 
   const search = (cost: number) => {
-    if (cost >= bestCost || steps > KNOCKOUT_STEP_LIMIT) {
+    if (cost >= bestCost || steps > stepLimit) {
       return;
     }
     const a1 = orderA.find((player) => !usedA.has(player));
@@ -636,7 +767,7 @@ const drawKnockoutDuels = (playersA: string[], playersB: string[], history: Hist
     candidates.sort((left, right) => left.cost - right.cost);
 
     for (const candidate of candidates) {
-      if (cost + candidate.cost >= bestCost || steps > KNOCKOUT_STEP_LIMIT) {
+      if (cost + candidate.cost >= bestCost || steps > stepLimit) {
         break;
       }
       const [, b1, a2, b2] = candidate.draft;
@@ -688,7 +819,7 @@ export const startChristmasKnockout = (
   random: Random = Math.random,
 ): ChristmasTournament => {
   if (!canStartChristmasKnockout(tournament)) {
-    throw new Error('Die KO-Phase kann erst starten, wenn alle Vorrunden-Duelle vollständig sind.');
+    throw new Error('Die KO-Phase kann erst starten, wenn alle Vorrunden vollständig und abgeschlossen sind.');
   }
 
   const { A, B } = tournament.pots;
@@ -717,7 +848,8 @@ export const hasNextChristmasKnockoutRound = (tournament: ChristmasTournament): 
 };
 
 export const canDrawNextChristmasKnockoutRound = (tournament: ChristmasTournament): boolean =>
-  hasNextChristmasKnockoutRound(tournament) && latestKnockoutRounds(tournament).every(isRoundComplete);
+  hasNextChristmasKnockoutRound(tournament) &&
+  isChristmasRoundClosed(tournament, 'knockout', latestKnockoutRoundNumber(tournament));
 
 export const drawNextChristmasKnockoutRound = (
   tournament: ChristmasTournament,
@@ -731,8 +863,8 @@ export const drawNextChristmasKnockoutRound = (
   if (main.duels.length <= 1) {
     throw new Error('Das Finale ist bereits ausgelost.');
   }
-  if (!latest.every(isRoundComplete)) {
-    throw new Error('Die nächste KO-Runde kann erst ausgelost werden, wenn alle Duelle vollständig sind.');
+  if (!latest.every(isRoundComplete) || !isChristmasRoundClosed(tournament, 'knockout', main.roundNumber)) {
+    throw new Error('Die nächste KO-Runde kann erst ausgelost werden, wenn die aktuelle Runde abgeschlossen ist.');
   }
 
   const outcomes = main.duels.map(getDuelWinner).filter((outcome) => outcome !== undefined);
@@ -808,11 +940,17 @@ const computePlacements = (tournament: ChristmasTournament): Placement[] => {
     );
 };
 
-/** Completes the tournament once the final (and the third-place duel, if drawn) is decided. */
+/**
+ * Completes the tournament once the final (and the third-place duel, if drawn) is decided and closed.
+ * Uses the stored flag only: a legacy completed tournament keeps its status until an action changes it.
+ */
 const withKnockoutOutcome = (tournament: ChristmasTournament): ChristmasTournament => {
   const latest = latestKnockoutRounds(tournament);
   const main = mainKnockoutRound(latest);
-  const finished = main !== undefined && main.duels.length === 1 && latest.every(isRoundComplete);
+  const finished =
+    main !== undefined &&
+    main.duels.length === 1 &&
+    latest.every((round) => isRoundComplete(round) && round.closed === true);
 
   return finished
     ? { ...tournament, status: TournamentStatus.COMPLETED, placements: computePlacements(tournament) }
@@ -836,4 +974,299 @@ export const getChristmasKnockoutRoundName = (round: ChristmasRound): string => 
     default:
       return `KO-Runde ${round.roundNumber}`;
   }
+};
+
+// ---------------------------------------------------------------------------------------------
+// Round control: back to the pots, redraw, close and reopen
+// ---------------------------------------------------------------------------------------------
+
+/** True while any preliminary result would be lost by going back to the pot assignment. */
+export const hasChristmasPreliminaryResults = (tournament: ChristmasTournament): boolean =>
+  hasResults(tournament.preliminaryRounds);
+
+export const canResetChristmasToPots = (tournament: ChristmasTournament): boolean =>
+  tournament.status === TournamentStatus.RUNNING &&
+  tournament.knockoutRounds.length === 0 &&
+  tournament.preliminaryRounds.length > 0 &&
+  !isChristmasRoundClosed(tournament, 'preliminary', 1);
+
+/** Back to DRAFT: pots and settings stay, rounds, results and lots are dropped (redrawn on the next start). */
+export const resetChristmasToPots = (tournament: ChristmasTournament): ChristmasTournament => {
+  if (!canResetChristmasToPots(tournament)) {
+    throw new Error(
+      'Zurück zur Topf-Einteilung ist nur möglich, solange Vorrunde 1 nicht abgeschlossen und die KO-Phase nicht gestartet ist.',
+    );
+  }
+  return {
+    ...tournament,
+    status: TournamentStatus.DRAFT,
+    preliminaryRounds: [],
+    knockoutRounds: [],
+    lots: {},
+    placements: [],
+  };
+};
+
+/** Why a round cannot be redrawn, or undefined if it can (a valid draw may still not exist). */
+const getRedrawBlocker = (
+  tournament: ChristmasTournament,
+  phase: ChristmasPhase,
+  roundNumber: number,
+): string | undefined => {
+  const rounds = roundsOf(tournament, phase, roundNumber);
+  if (tournament.status !== TournamentStatus.RUNNING || rounds.length === 0) {
+    return 'Diese Runde gibt es nicht oder das Turnier läuft nicht.';
+  }
+  if (isChristmasRoundClosed(tournament, phase, roundNumber)) {
+    return 'Eine abgeschlossene Runde kann nicht neu ausgelost werden.';
+  }
+  if (phase === 'preliminary' && tournament.knockoutRounds.length > 0) {
+    return 'Die Vorrunden können nach dem Start der KO-Phase nicht mehr neu ausgelost werden.';
+  }
+  if (phase === 'knockout' && roundNumber !== latestKnockoutRoundNumber(tournament)) {
+    return 'Nur die aktuelle KO-Runde kann neu ausgelost werden.';
+  }
+  if (hasResults(rounds)) {
+    return 'In dieser Runde sind bereits Ergebnisse eingetragen.';
+  }
+  return undefined;
+};
+
+export const canRedrawChristmasRound = (
+  tournament: ChristmasTournament,
+  phase: ChristmasPhase,
+  roundNumber: number,
+): boolean => getRedrawBlocker(tournament, phase, roundNumber) === undefined;
+
+const indirectRepeats = (drafts: DuelDraft[], history: History): number =>
+  drafts.reduce(
+    (total, [a1, b1, a2, b2]) =>
+      total + Number(history.indirect.has(pairKey(a1, b2))) + Number(history.indirect.has(pairKey(a2, b1))),
+    0,
+  );
+
+const breaksHardRules = (drafts: DuelDraft[], history: History): boolean =>
+  drafts.some(
+    ([a1, b1, a2, b2]) =>
+      history.partners.has(pairKey(a1, b1)) ||
+      history.partners.has(pairKey(a2, b2)) ||
+      history.direct.has(pairKey(a1, a2)) ||
+      history.direct.has(pairKey(b1, b2)),
+  );
+
+/**
+ * Redraws one Vorrunde against the other two: byes go to players without a bye in the other rounds,
+ * partner and direct repeats are forbidden, indirect repeats minimised. The weighted knockout search
+ * minimises (partner, direct, indirect) lexicographically, so its result is valid whenever a valid draw exists.
+ */
+const redrawPreliminaryRound = (
+  tournament: ChristmasTournament,
+  roundNumber: number,
+  random: Random,
+): ChristmasTournament => {
+  const target = roundsOf(tournament, 'preliminary', roundNumber)[0];
+  const others = tournament.preliminaryRounds.filter((round) => round !== target);
+  const history = historyOf(others.flatMap((round) => round.duels));
+  const { A: potA, B: potB } = tournament.pots;
+  const teamCount = Math.min(potA.length, potB.length);
+  const hasByes = potA.length !== potB.length || teamCount % 2 === 1;
+
+  let best: { round: ChristmasRound; indirect: number } | undefined;
+  for (let attempt = 0; attempt < (hasByes ? PRELIMINARY_REDRAW_BYE_ATTEMPTS : 1); attempt += 1) {
+    const byeTaken = new Set(
+      others.flatMap((round) => [
+        ...(round.teamBye ? [round.teamBye.playerA, round.teamBye.playerB] : []),
+        ...(round.playerBye !== undefined ? [round.playerBye] : []),
+      ]),
+    );
+    let activeA = shuffle(potA, random);
+    let activeB = shuffle(potB, random);
+    let playerBye: string | undefined;
+    let teamBye: ChristmasTeam | undefined;
+
+    if (activeA.length > activeB.length) {
+      playerBye = pickBye(activeA, byeTaken);
+      activeA = activeA.filter((player) => player !== playerBye);
+    } else if (activeB.length > activeA.length) {
+      playerBye = pickBye(activeB, byeTaken);
+      activeB = activeB.filter((player) => player !== playerBye);
+    }
+    if (teamCount % 2 === 1) {
+      const byeA = pickBye(activeA, byeTaken);
+      const byeB = pickBye(activeB, byeTaken);
+      teamBye = { playerA: byeA, playerB: byeB };
+      activeA = activeA.filter((player) => player !== byeA);
+      activeB = activeB.filter((player) => player !== byeB);
+    }
+
+    const drafts = drawKnockoutDuels(activeA, activeB, history, random, PRELIMINARY_REDRAW_STEP_LIMIT);
+    if (breaksHardRules(drafts, history)) {
+      continue;
+    }
+    const indirect = indirectRepeats(drafts, history);
+    if (!best || indirect < best.indirect) {
+      best = {
+        indirect,
+        round: {
+          id: target.id,
+          roundNumber: target.roundNumber,
+          duels: drafts.map((draft, index) => toDuel(draft, `${target.id}-${index + 1}`)),
+          ...(teamBye ? { teamBye } : {}),
+          ...(playerBye !== undefined ? { playerBye } : {}),
+        },
+      };
+    }
+    if (best.indirect === 0) {
+      break;
+    }
+  }
+
+  if (!best) {
+    throw new Error(
+      `Vorrunde ${roundNumber} kann nicht neu ausgelost werden: Jede Auslosung würde Partner oder direkte Gegner ` +
+        'aus den anderen Vorrunden wiederholen. Die Runde bleibt unverändert. Alternative: Zurück zur Topf-Einteilung.',
+    );
+  }
+  const redrawn = best.round;
+  return {
+    ...tournament,
+    preliminaryRounds: tournament.preliminaryRounds.map((round) => (round === target ? redrawn : round)),
+  };
+};
+
+/** Redraws the current knockout round from the same players; final and third-place duel together. */
+const redrawKnockoutRound = (
+  tournament: ChristmasTournament,
+  roundNumber: number,
+  random: Random,
+): ChristmasTournament => {
+  const targets = roundsOf(tournament, 'knockout', roundNumber).sort(
+    (left, right) => Number(Boolean(left.thirdPlace)) - Number(Boolean(right.thirdPlace)),
+  );
+  const history = historyOf([
+    ...tournament.preliminaryRounds.flatMap((round) => round.duels),
+    ...tournament.knockoutRounds.filter((round) => !targets.includes(round)).flatMap((round) => round.duels),
+  ]);
+  const redrawn = new Map(
+    targets.map((round) => [
+      round,
+      drawKnockoutRound(
+        round.duels.flatMap((duel) => [duel.team1, duel.team2]),
+        history,
+        random,
+        roundNumber,
+        Boolean(round.thirdPlace),
+      ),
+    ]),
+  );
+
+  return withKnockoutOutcome({
+    ...tournament,
+    knockoutRounds: tournament.knockoutRounds.map((round) => redrawn.get(round) ?? round),
+  });
+};
+
+export const redrawChristmasRound = (
+  tournament: ChristmasTournament,
+  phase: ChristmasPhase,
+  roundNumber: number,
+  random: Random = Math.random,
+): ChristmasTournament => {
+  const blocker = getRedrawBlocker(tournament, phase, roundNumber);
+  if (blocker) {
+    throw new Error(blocker);
+  }
+  return phase === 'preliminary'
+    ? redrawPreliminaryRound(tournament, roundNumber, random)
+    : redrawKnockoutRound(tournament, roundNumber, random);
+};
+
+/** Why a round cannot be closed, or undefined if it can. Rounds close in order. */
+const getCloseBlocker = (
+  tournament: ChristmasTournament,
+  phase: ChristmasPhase,
+  roundNumber: number,
+): string | undefined => {
+  const rounds = roundsOf(tournament, phase, roundNumber);
+  if (tournament.status !== TournamentStatus.RUNNING || rounds.length === 0) {
+    return 'Diese Runde gibt es nicht oder das Turnier läuft nicht.';
+  }
+  if (isChristmasRoundClosed(tournament, phase, roundNumber)) {
+    return 'Die Runde ist bereits abgeschlossen.';
+  }
+  if (!rounds.every(isRoundComplete)) {
+    return 'Die Runde kann erst abgeschlossen werden, wenn alle Duelle vollständig sind.';
+  }
+  const previousClosed =
+    phase === 'preliminary'
+      ? roundNumber <= 1 || isChristmasRoundClosed(tournament, 'preliminary', roundNumber - 1)
+      : roundNumber <= 1
+      ? tournament.preliminaryRounds.every((round) =>
+          isChristmasRoundClosed(tournament, 'preliminary', round.roundNumber),
+        )
+      : isChristmasRoundClosed(tournament, 'knockout', roundNumber - 1);
+  if (!previousClosed) {
+    return 'Die Runde kann erst abgeschlossen werden, wenn die vorherige Runde abgeschlossen ist.';
+  }
+  return undefined;
+};
+
+export const canCloseChristmasRound = (
+  tournament: ChristmasTournament,
+  phase: ChristmasPhase,
+  roundNumber: number,
+): boolean => getCloseBlocker(tournament, phase, roundNumber) === undefined;
+
+const setRoundsClosed = (
+  tournament: ChristmasTournament,
+  phase: ChristmasPhase,
+  roundNumber: number,
+  closed: boolean,
+): ChristmasTournament => {
+  const update = (rounds: ChristmasRound[]) =>
+    rounds.map((round) => (round.roundNumber === roundNumber ? { ...round, closed } : round));
+  return phase === 'preliminary'
+    ? { ...tournament, preliminaryRounds: update(tournament.preliminaryRounds) }
+    : withKnockoutOutcome({ ...tournament, knockoutRounds: update(tournament.knockoutRounds) });
+};
+
+/** Locks the results of a round; closing the final completes the tournament. */
+export const closeChristmasRound = (
+  tournament: ChristmasTournament,
+  phase: ChristmasPhase,
+  roundNumber: number,
+): ChristmasTournament => {
+  const blocker = getCloseBlocker(tournament, phase, roundNumber);
+  if (blocker) {
+    throw new Error(blocker);
+  }
+  return setRoundsClosed(tournament, phase, roundNumber, true);
+};
+
+/** A closed round can be reopened until the following round is closed or the next phase/round is drawn. */
+export const canReopenChristmasRound = (
+  tournament: ChristmasTournament,
+  phase: ChristmasPhase,
+  roundNumber: number,
+): boolean => {
+  if (!isChristmasRoundClosed(tournament, phase, roundNumber)) {
+    return false;
+  }
+  if (phase === 'knockout') {
+    return roundNumber === latestKnockoutRoundNumber(tournament);
+  }
+  return tournament.knockoutRounds.length === 0 && !isChristmasRoundClosed(tournament, 'preliminary', roundNumber + 1);
+};
+
+export const reopenChristmasRound = (
+  tournament: ChristmasTournament,
+  phase: ChristmasPhase,
+  roundNumber: number,
+): ChristmasTournament => {
+  if (!canReopenChristmasRound(tournament, phase, roundNumber)) {
+    throw new Error(
+      'Die Runde kann nicht wieder geöffnet werden: Sie ist nicht abgeschlossen, oder die folgende Runde ist bereits abgeschlossen bzw. ausgelost.',
+    );
+  }
+  return setRoundsClosed(tournament, phase, roundNumber, false);
 };

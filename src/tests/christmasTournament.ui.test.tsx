@@ -16,6 +16,8 @@ import {
 import { getTournament, saveTournament } from 'logic/persistence';
 import { ChristmasTournament, TournamentStatus, TournamentTypes } from 'types';
 import {
+  closeLatestKnockout,
+  closePreliminary,
   completePreliminary,
   createWithPots,
   enterDuel,
@@ -180,7 +182,8 @@ describe('Weihnachtsturnier UI', () => {
     expect(stored.preliminaryRounds).toHaveLength(3);
   });
 
-  it('AC15: "KO-Phase starten" is disabled until every preliminary duel is complete', () => {
+  // Adjusted for the round control spec (2026-11-30): the knockout needs all 3 preliminary rounds closed.
+  it('AC15: "KO-Phase starten" is disabled until every preliminary duel is complete (and closed)', () => {
     const started = startChristmasPreliminary(
       createWithPots(makePlayers('A', 4), makePlayers('B', 4), { name: 'KO start', knockoutSize: 4 }),
       seededRandom(1),
@@ -190,7 +193,7 @@ describe('Weihnachtsturnier UI', () => {
     expect(isDisabled(screen.getByRole('button', { name: 'KO-Phase starten' }))).toBe(true);
     cleanup();
 
-    saveTournament(completePreliminary(started));
+    saveTournament(closePreliminary(completePreliminary(started)));
     renderTournamentPage('KO start');
     expect(isDisabled(screen.getByRole('button', { name: 'KO-Phase starten' }))).toBe(false);
   });
@@ -220,7 +223,7 @@ describe('Weihnachtsturnier UI', () => {
         seededRandom(2),
       ),
     );
-    saveTournament(done);
+    saveTournament(closePreliminary(done));
     renderTournamentPage('KO click');
 
     fireEvent.click(screen.getByRole('button', { name: 'KO-Phase starten' }));
@@ -237,7 +240,7 @@ describe('Weihnachtsturnier UI', () => {
         seededRandom(3),
       ),
     );
-    const knockout = startChristmasKnockout(done, seededRandom(3));
+    const knockout = startChristmasKnockout(closePreliminary(done), seededRandom(3));
     const [semiOne, semiTwo] = knockout.knockoutRounds[0].duels;
     let partial = enterDuel(knockout, semiOne, TEAM1_SWEEP);
     partial = updateChristmasResult(partial, semiTwo.id, 'A', 3, 0);
@@ -248,7 +251,8 @@ describe('Weihnachtsturnier UI', () => {
     expect(isDisabled(screen.getByRole('button', { name: 'Nächste KO-Runde auslosen' }))).toBe(true);
     cleanup();
 
-    saveTournament(updateChristmasResult(partial, semiTwo.id, 'team', 3, 2));
+    // Adjusted for the round control spec (2026-11-30): the complete round must also be closed.
+    saveTournament(closeLatestKnockout(updateChristmasResult(partial, semiTwo.id, 'team', 3, 2)));
     renderTournamentPage('KO next');
     const nextButton = screen.getByRole('button', { name: 'Nächste KO-Runde auslosen' });
     expect(isDisabled(nextButton)).toBe(false);

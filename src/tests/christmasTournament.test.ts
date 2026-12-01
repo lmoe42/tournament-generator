@@ -17,6 +17,8 @@ import { getTournament, saveTournament } from 'logic/persistence';
 import { ChristmasDuel, ChristmasTournament, TournamentStatus, TournamentTypes } from 'types';
 import {
   byePlayers,
+  closeLatestKnockout,
+  closePreliminary,
   completePreliminary,
   createWithPots,
   DuelScores,
@@ -545,7 +547,7 @@ describe('christmasTournament', () => {
 
     it('AC14: locks preliminary results once the knockout phase has started', () => {
       const done = completePreliminary(startWithPotSizes(4, 4, 1, { knockoutSize: 4 }));
-      const knockout = startChristmasKnockout(done, seededRandom(1));
+      const knockout = startChristmasKnockout(closePreliminary(done), seededRandom(1));
       const duel = knockout.preliminaryRounds[0].duels[0];
 
       expect(() => updateChristmasResult(knockout, duel.id, 'A', 0, 3)).toThrowError(/\S/);
@@ -560,7 +562,7 @@ describe('christmasTournament', () => {
 
       expect(canStartChristmasKnockout(started)).toBe(false);
       expect(() => startChristmasKnockout(started, seededRandom(1))).toThrow();
-      expect(canStartChristmasKnockout(complete)).toBe(true);
+      expect(canStartChristmasKnockout(closePreliminary(complete))).toBe(true);
 
       // Only two of three matches of one duel entered:
       const partial = started.preliminaryRounds
@@ -586,7 +588,7 @@ describe('christmasTournament', () => {
       const bestA = ranking.filter((player) => done.pots.A.includes(player)).slice(0, size);
       const bestB = ranking.filter((player) => done.pots.B.includes(player)).slice(0, size);
 
-      const knockout = startChristmasKnockout(done, seededRandom(4));
+      const knockout = startChristmasKnockout(closePreliminary(done), seededRandom(4));
       const firstRound = knockout.knockoutRounds[0];
 
       expect(knockout.knockoutRounds).toHaveLength(1);
@@ -604,7 +606,7 @@ describe('christmasTournament', () => {
       [17, 16, 16],
     ])('AC16: pots %i + %i, %i teams: k teams of one A and one B in k/2 duels', (sizeA, sizeB, size) => {
       const done = completePreliminary(startWithPotSizes(sizeA, sizeB, 2, { knockoutSize: size }));
-      const knockout = startChristmasKnockout(done, seededRandom(2));
+      const knockout = startChristmasKnockout(closePreliminary(done), seededRandom(2));
       const [round] = knockout.knockoutRounds;
 
       expect(round.duels).toHaveLength(size / 2);
@@ -632,7 +634,7 @@ describe('christmasTournament', () => {
       for (const seed of [1, 2, 3, 4, 5, 6]) {
         const done = completePreliminary(startWithPotSizes(sizeA, sizeB, seed, { knockoutSize: size }));
         const previousPartners = new Set(relationsOf(done.preliminaryRounds.flatMap((round) => round.duels)).partners);
-        const knockout = startChristmasKnockout(done, seededRandom(seed * 7));
+        const knockout = startChristmasKnockout(closePreliminary(done), seededRandom(seed * 7));
         const { partners } = relationsOf(knockout.knockoutRounds[0].duels);
 
         expect(
@@ -745,7 +747,7 @@ describe('christmasTournament', () => {
       it('picks a lexicographically minimal first knockout round for 4 + 4 players and 4 teams', () => {
         for (const seed of [1, 2, 3, 4, 5, 6]) {
           const done = completePreliminary(startWithPotSizes(4, 4, seed, { knockoutSize: 4 }));
-          const knockout = startChristmasKnockout(done, seededRandom(seed * 13));
+          const knockout = startChristmasKnockout(closePreliminary(done), seededRandom(seed * 13));
           const history = done.preliminaryRounds.flatMap((round) => round.duels);
 
           expectMinimalDraw(knockout.knockoutRounds[0].duels, history, `first round seed=${seed}`);
@@ -781,13 +783,13 @@ describe('christmasTournament', () => {
 
     it('AC17: the team winning 2 of 3 matches advances with both players', () => {
       const done = completePreliminary(startWithPotSizes(5, 5, 3, { knockoutSize: 4 }));
-      let knockout = startChristmasKnockout(done, seededRandom(3));
+      let knockout = startChristmasKnockout(closePreliminary(done), seededRandom(3));
       const [semiOne, semiTwo] = knockout.knockoutRounds[0].duels;
 
       // team2 wins semi one 2:1 in matches, team1 wins semi two 2:1.
       knockout = enterDuel(knockout, semiOne, { A: [3, 0], B: [1, 3], team: [2, 3] });
       knockout = enterDuel(knockout, semiTwo, { A: [3, 2], B: [0, 3], team: [3, 1] });
-      const next = drawNextChristmasKnockoutRound(knockout, seededRandom(4));
+      const next = drawNextChristmasKnockoutRound(closeLatestKnockout(knockout), seededRandom(4));
       const newDuels = next.knockoutRounds.slice(1).flatMap((round) => round.duels);
 
       expect(newDuels).toHaveLength(1);
@@ -798,7 +800,7 @@ describe('christmasTournament', () => {
 
     it('AC17: the next knockout round can only be drawn when every duel has all 3 matches', () => {
       const done = completePreliminary(startWithPotSizes(5, 5, 3, { knockoutSize: 4 }));
-      let knockout = startChristmasKnockout(done, seededRandom(3));
+      let knockout = startChristmasKnockout(closePreliminary(done), seededRandom(3));
       const [semiOne, semiTwo] = knockout.knockoutRounds[0].duels;
 
       knockout = enterDuel(knockout, semiOne, TEAM1_SWEEP);
@@ -810,7 +812,7 @@ describe('christmasTournament', () => {
 
     it('AC17: knockout results are correctable until the next round is drawn, then locked', () => {
       const done = completePreliminary(startWithPotSizes(5, 5, 3, { knockoutSize: 4 }));
-      let knockout = startChristmasKnockout(done, seededRandom(3));
+      let knockout = startChristmasKnockout(closePreliminary(done), seededRandom(3));
       const [semiOne, semiTwo] = knockout.knockoutRounds[0].duels;
 
       knockout = enterDuel(knockout, semiOne, TEAM1_SWEEP);
@@ -819,7 +821,7 @@ describe('christmasTournament', () => {
       knockout = updateChristmasResult(knockout, semiOne.id, 'B', 0, 3);
       knockout = updateChristmasResult(knockout, semiOne.id, 'team', 1, 3);
 
-      const next = drawNextChristmasKnockoutRound(knockout, seededRandom(5));
+      const next = drawNextChristmasKnockoutRound(closeLatestKnockout(knockout), seededRandom(5));
       const finalDuel = next.knockoutRounds.slice(1).flatMap((round) => round.duels)[0];
 
       expect(duelPlayers(finalDuel).sort()).toEqual(
@@ -998,7 +1000,7 @@ describe('christmasTournament', () => {
 
     it('AC24: 2 teams with third-place match enabled: exactly one duel (final), option has no effect', () => {
       const done = completePreliminary(startWithPotSizes(4, 4, 12, { knockoutSize: 2, thirdPlaceMatch: true }));
-      const knockout = startChristmasKnockout(done, seededRandom(12));
+      const knockout = startChristmasKnockout(closePreliminary(done), seededRandom(12));
 
       expect(knockout.knockoutRounds.flatMap((round) => round.duels)).toHaveLength(1);
 
