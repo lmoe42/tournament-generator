@@ -6,7 +6,7 @@ import {
   getTournament,
   saveTournament,
 } from 'logic/persistence';
-import { Tournament, TournamentTypes } from 'types';
+import { Tournament, TournamentStatus, TournamentTypes } from 'types';
 
 const storage = new Map<string, string>();
 
@@ -51,7 +51,7 @@ describe('persistence', () => {
     const worlds = makeTournament('Worlds 2026');
     storage.set('existingTournaments', JSON.stringify([makeTournament('Arnold'), worlds]));
 
-    expect(getTournament('Worlds 2026')).toEqual(worlds);
+    expect(getTournament('Worlds 2026')).toEqual({ ...worlds, status: TournamentStatus.DRAFT });
   });
 
   it('appends a tournament when saving a new name', () => {

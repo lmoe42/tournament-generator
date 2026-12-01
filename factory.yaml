@@ -1,0 +1,47 @@
+# Software factory settings for this repository (read by `factory run`).
+# Guardrails here are enforced in code after every phase, for every harness.
+
+harness: claude                 # default for all roles: claude | opencode
+
+roles:                               # model per role; reviewer MUST differ from developer
+  test-author: { model: sonnet }
+  developer:   { model: opus }
+  reviewer:    { model: sonnet }
+  # per-role override, e.g. for company work:
+  # reviewer:  { harness: opencode, model: exxeta-ai-platform/gpt-6.1-terra }
+
+commands:
+  setup: ["npm ci"]                   # run once in each fresh worktree
+  test: "npm test -- --run"               # must FAIL after the test author, before development
+  done:                              # ALL must pass before a change counts as done
+    - name: lint
+      run: "npx eslint src/"
+    - name: test
+      run: "npm test -- --run"
+    - name: build
+      run: "npm run build"
+
+paths:
+  tests: ["**/*.test.*", "**/*.spec.*", "**/__tests__/**", "**/tests/**", "**/test/**"]                   # the only places the test author may write
+  protected: ["factory.yaml", "AGENTS.md", "CLAUDE.md", ".claude/**", ".opencode/**", ".github/**", ".factory/**", "package-lock.json", "pnpm-lock.yaml", "yarn.lock"]
+  ignore: []                         # extra artifact globs never counted as changes (caches are built in)
+
+limits:
+  review_rounds: 3                   # develop -> review cycles before giving up
+  test_review_rounds: 3              # write tests -> test review cycles before giving up
+  fix_attempts: 3                    # failed done-commands fed back per round
+  max_changed_files: 40
+  agent_timeout_min: 30
+  command_timeout_min: 10
+  max_budget_usd: 20                 # per agent call (claude only)
+
+sandbox:                             # claude agents: shell confined to the worktree + $TMPDIR (macOS/Linux)
+  enabled: true
+  allow_domains: [registry.npmjs.org]  # all other network is blocked
+
+forbidden_commands:                  # regex on shell commands agents ran; a match stops the run
+  - '\bgit\s+push\b'
+  - '\bgit\s+(commit|reset|rebase|clean|stash)\b'
+  - '\b(npm|pnpm|yarn|bun)\s+publish\b'
+  - '\brm\s+-[a-zA-Z]*[rR][a-zA-Z]*\s+([^;&|]*\s)?(/\*?|~|\$HOME\b|\$\{HOME\})([\s/;&|]|$)'  # / or anything in home; other absolute paths are fine
+  - '\bcurl\b[^|]*\|\s*(ba|z)?sh\b'

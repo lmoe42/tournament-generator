@@ -1,11 +1,149 @@
 export enum TournamentTypes {
   STRONGMAN = 'Strongman',
+  ROUND_ROBIN = 'Rundenturnier',
+  KNOCKOUT = 'KO-Turnier',
+  SWISS = 'Schweizer System',
+  DOUBLE_ELIMINATION = 'Doppel-KO-System',
+  CHRISTMAS = 'Weihnachtsturnier',
+}
+
+export enum TournamentStatus {
+  DRAFT = 'draft',
+  RUNNING = 'running',
+  COMPLETED = 'completed',
+}
+
+export enum MatchStatus {
+  OPEN = 'open',
+  COMPLETED = 'completed',
+  BYE = 'bye',
 }
 
 export type BaseTournament = {
   name: string;
   participants: string[];
   type: TournamentTypes;
+  status?: TournamentStatus;
+};
+
+export type TournamentPhase =
+  | 'round-robin'
+  | 'group'
+  | 'knockout'
+  | 'third-place'
+  | 'swiss'
+  | 'winner-bracket'
+  | 'loser-bracket'
+  | 'grand-final';
+
+export type MatchResult = {
+  scoreA: number;
+  scoreB: number;
+  isDraw?: boolean;
+};
+
+export type Match = {
+  id: string;
+  roundId: string;
+  roundNumber: number;
+  phase: TournamentPhase;
+  participantA?: string;
+  participantB?: string;
+  groupId?: string;
+  status: MatchStatus;
+  result?: MatchResult;
+  winner?: string;
+  loser?: string;
+  targetMatchId?: string;
+  targetSlot?: 'A' | 'B';
+  loserTargetMatchId?: string;
+  loserTargetSlot?: 'A' | 'B';
+  sourceMatchA?: string;
+  sourceMatchB?: string;
+};
+
+export type Round = {
+  id: string;
+  name: string;
+  roundNumber: number;
+  phase: TournamentPhase;
+  groupId?: string;
+  matches: Match[];
+};
+
+export type Standing = {
+  participant: string;
+  played: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  points: number;
+  scoreFor: number;
+  scoreAgainst: number;
+  scoreDiff: number;
+  buchholz?: number;
+  lossesCount?: number;
+  place?: number;
+};
+
+export type Placement = {
+  participant: string;
+  place: number;
+  points?: number;
+};
+
+export type ScoringConfig = {
+  win: number;
+  draw: number;
+  loss: number;
+  bye: number;
+};
+
+export type GenericTournamentBase = BaseTournament & {
+  status: TournamentStatus;
+  rounds: Round[];
+  standings: Standing[];
+  placements?: Placement[];
+};
+
+export type RoundRobinTournament = GenericTournamentBase & {
+  type: TournamentTypes.ROUND_ROBIN;
+  settings: {
+    doubleRound: boolean;
+    scoring: ScoringConfig;
+  };
+};
+
+export type KnockoutTournament = GenericTournamentBase & {
+  type: TournamentTypes.KNOCKOUT;
+  settings: {
+    useGroupStage: boolean;
+    groupCount: number;
+    qualifiersPerGroup: number;
+    thirdPlaceMatch: boolean;
+    scoring: ScoringConfig;
+  };
+  groups?: Record<string, string[]>;
+  knockoutStarted?: boolean;
+};
+
+export type SwissTournament = GenericTournamentBase & {
+  type: TournamentTypes.SWISS;
+  settings: {
+    roundsCount: number;
+    scoring: ScoringConfig;
+  };
+  generatedRounds: number;
+  byeParticipants: string[];
+};
+
+export type DoubleEliminationTournament = GenericTournamentBase & {
+  type: TournamentTypes.DOUBLE_ELIMINATION;
+  settings: {
+    bracketReset: boolean;
+  };
+  losses: Record<string, number>;
+  eliminated: string[];
 };
 
 export type TournamentSummary = {

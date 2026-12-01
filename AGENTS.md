@@ -232,6 +232,18 @@ describe('ModuleName', () => {
 - Test edge cases (empty arrays, zeros, duplicates)
 - Group related tests with `describe`
 
+### Component (UI) Tests
+
+UI behaviour is testable here: Vitest runs in `jsdom` and React Testing Library is installed.
+Do not declare an acceptance criterion untestable just because it is about the UI.
+
+- Use `render`, `screen` and `fireEvent` from `@testing-library/react` in a `*.test.tsx` file.
+- Wrap route components (those using `useParams`) in a `MemoryRouter` with the matching route.
+- Seed state through localStorage (`saveTournament` or `localStorage.setItem`) before rendering.
+- Query by role and accessible name (`getByRole('button', { name: '...' })`), not by CSS class.
+- Leave only what jsdom really cannot do to manual checks: real touch/pointer drag gestures, layout
+  and visual appearance. Say exactly which part is manual and why.
+
 ---
 
 ## File Organization
@@ -288,3 +300,37 @@ const handleChange = (event: React.ChangeEvent<HTMLInputElement>) => {};
 2. **Strict null checks**: Always handle `undefined` and `null` cases
 3. **localStorage**: Data is persisted in browser localStorage - no backend
 4. **Path aliases**: Use `src` as base URL for imports
+
+<!-- configure-agentic-behavior:start -->
+## Agent working agreement
+
+Configured with the `configure-agentic-behavior` skill on 2026-11-16. Re-run that
+skill to change it. These rules override the global defaults for this repository.
+
+### Autonomy
+- Small, local, clearly specified changes: act, then report. Everything else:
+  propose a plan and wait for approval.
+- Always ask first before touching: the persisted data shape (`src/logic/persistence.ts`
+  and the stored types in `src/types/`), because changes can break tournaments already
+  saved in users' localStorage.
+
+### Version control
+- Commits: commit each verified step on a feature branch without asking.
+- Commit messages: Conventional Commits (`feat(scope): ...`, `fix(scope): ...`).
+- Branches: never commit to `main`; if on `main`, create a feature branch first.
+- Never push without asking.
+
+### Testing
+- Bug fixes start with a failing test that reproduces the bug.
+
+### Definition of done
+Before reporting a change as done, run:
+- `npx eslint src/`: lint
+- `npm test -- --run`: Vitest suite, single run
+- `npm run build`: TypeScript type check (`tsc`) and Vite production build
+
+### Off-limits
+- `dist/`: build output, regenerate with `npm run build`.
+- `node_modules/`: installed dependencies; change `package.json` via npm instead.
+- `package-lock.json`: never edit by hand; update only through npm commands.
+<!-- configure-agentic-behavior:end -->

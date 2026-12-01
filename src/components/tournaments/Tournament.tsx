@@ -1,5 +1,10 @@
 import React from 'react';
 import { Box, Button, Typography } from '@mui/material';
+import TournamentChristmas from 'components/christmas/TournamentChristmas';
+import TournamentDoubleElimination from 'components/double-elimination/TournamentDoubleElimination';
+import TournamentKnockout from 'components/knockout/TournamentKnockout';
+import TournamentRoundRobin from 'components/round-robin/TournamentRoundRobin';
+import TournamentSwiss from 'components/swiss/TournamentSwiss';
 import StrongmanTournamentComponent from 'components/strongman/TournamentStrongman';
 import { useNavigate, useParams } from 'react-router-dom';
 import { TournamentTypes } from 'types';
@@ -24,7 +29,16 @@ const Tournament: React.FC = () => {
     switch (selectedTournament?.type) {
       case TournamentTypes.STRONGMAN:
         return <StrongmanTournamentComponent initialTournament={selectedTournament} />;
-      // You can add more cases for other tournament types
+      case TournamentTypes.ROUND_ROBIN:
+        return <TournamentRoundRobin initialTournament={selectedTournament} />;
+      case TournamentTypes.KNOCKOUT:
+        return <TournamentKnockout initialTournament={selectedTournament} />;
+      case TournamentTypes.SWISS:
+        return <TournamentSwiss initialTournament={selectedTournament} />;
+      case TournamentTypes.DOUBLE_ELIMINATION:
+        return <TournamentDoubleElimination initialTournament={selectedTournament} />;
+      case TournamentTypes.CHRISTMAS:
+        return <TournamentChristmas initialTournament={selectedTournament} />;
       default:
         return (
           <Box display="flex" flexDirection="column" alignItems="center" gap={2} mt={6}>

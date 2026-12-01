@@ -1,8 +1,24 @@
-import { Alert, Box, Button, MenuItem, Modal, Stack, TextField, Typography } from '@mui/material';
+import {
+  Alert,
+  Box,
+  Button,
+  FormControlLabel,
+  MenuItem,
+  Modal,
+  Stack,
+  Switch,
+  TextField,
+  Typography,
+} from '@mui/material';
 import { visuallyHidden } from '@mui/utils';
 import React, { useState } from 'react';
 
 import { createTournament } from 'logic/persistence';
+import { createChristmasTournament } from 'logic/christmasTournament';
+import { createDoubleEliminationTournament } from 'logic/doubleEliminationTournament';
+import { createKnockoutTournament } from 'logic/knockoutTournament';
+import { createRoundRobinTournament } from 'logic/roundRobinTournament';
+import { createSwissTournament, recommendSwissRounds } from 'logic/swissTournament';
 import { Tournament, TournamentTypes } from 'types';
 import { useNavigate } from 'react-router-dom';
 
@@ -14,6 +30,14 @@ interface TournamentCreationModalProps {
 const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open, onClose }) => {
   const [tournamentName, setTournamentName] = useState('');
   const [selectedType, setSelectedType] = useState(TournamentTypes.STRONGMAN);
+  const [participantsText, setParticipantsText] = useState('');
+  const [doubleRound, setDoubleRound] = useState(false);
+  const [useGroupStage, setUseGroupStage] = useState(false);
+  const [groupCount, setGroupCount] = useState(2);
+  const [qualifiersPerGroup, setQualifiersPerGroup] = useState(1);
+  const [thirdPlaceMatch, setThirdPlaceMatch] = useState(false);
+  const [swissRoundsCount, setSwissRoundsCount] = useState(3);
+  const [bracketReset, setBracketReset] = useState(true);
   const [error, setError] = useState('');
 
   const navigate = useNavigate();
@@ -31,6 +55,14 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
   const resetForm = () => {
     setTournamentName('');
     setSelectedType(TournamentTypes.STRONGMAN);
+    setParticipantsText('');
+    setDoubleRound(false);
+    setUseGroupStage(false);
+    setGroupCount(2);
+    setQualifiersPerGroup(1);
+    setThirdPlaceMatch(false);
+    setSwissRoundsCount(3);
+    setBracketReset(true);
     setError('');
   };
 
@@ -39,18 +71,63 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
     onClose();
   };
 
+  const parseParticipants = (): string[] => {
+    return participantsText
+      .split(/[\n,]/)
+      .map((participant) => participant.trim())
+      .filter(Boolean);
+  };
+
+  const createTournamentByType = (name: string, participants: string[]): Tournament => {
+    switch (selectedType) {
+      case TournamentTypes.ROUND_ROBIN:
+        return createRoundRobinTournament({ name, participants, doubleRound });
+      case TournamentTypes.KNOCKOUT:
+        return createKnockoutTournament({
+          name,
+          participants,
+          useGroupStage,
+          groupCount,
+          qualifiersPerGroup,
+          thirdPlaceMatch,
+        });
+      case TournamentTypes.SWISS:
+        return createSwissTournament({ name, participants, roundsCount: swissRoundsCount });
+      case TournamentTypes.DOUBLE_ELIMINATION:
+        return createDoubleEliminationTournament({ name, participants, bracketReset });
+      case TournamentTypes.CHRISTMAS:
+        return createChristmasTournament({ name, participants, thirdPlaceMatch });
+      case TournamentTypes.STRONGMAN:
+      default:
+        return {
+          name,
+          participants,
+          events: [],
+          type: TournamentTypes.STRONGMAN,
+        };
+    }
+  };
+
   const handleCreateTournament = () => {
     if (!validateTournamentName(tournamentName)) {
       return;
     }
 
     const name = tournamentName.trim();
-    const newTournament: Tournament = {
-      name,
-      participants: [],
-      events: [],
-      type: TournamentTypes.STRONGMAN,
-    };
+    const participants = parseParticipants();
+    if (new Set(participants).size !== participants.length) {
+      setError('Teilnehmernamen muessen eindeutig sein.');
+      return;
+    }
+
+    let newTournament: Tournament;
+
+    try {
+      newTournament = createTournamentByType(name, participants);
+    } catch (createError) {
+      setError(createError instanceof Error ? createError.message : 'Tournament could not be created.');
+      return;
+    }
 
     const result = createTournament(newTournament);
     if (!result.success) {
@@ -109,7 +186,14 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
           select
           label="Turniertyp"
           value={selectedType}
-          onChange={(e) => setSelectedType(e.target.value as TournamentTypes)}
+          onChange={(e) => {
+            const nextType = e.target.value as TournamentTypes;
+            setSelectedType(nextType);
+            if (nextType === TournamentTypes.SWISS) {
+              const participantCount = parseParticipants().length;
+              setSwissRoundsCount(participantCount > 0 ? recommendSwissRounds(participantCount) : 3);
+            }
+          }}
           fullWidth
           margin="normal"
         >
@@ -119,6 +203,95 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
             </MenuItem>
           ))}
         </TextField>
+
+        <TextField
+          label="Teilnehmer"
+          value={participantsText}
+          onChange={(e) => {
+            setParticipantsText(e.target.value);
+            setError('');
+            if (selectedType === TournamentTypes.SWISS) {
+              const participantCount = e.target.value
+                .split(/[\n,]/)
+                .map((participant) => participant.trim())
+                .filter(Boolean).length;
+              setSwissRoundsCount(participantCount > 0 ? recommendSwissRounds(participantCount) : 3);
+            }
+          }}
+          fullWidth
+          margin="normal"
+          multiline
+          minRows={3}
+          placeholder="Ein Teilnehmer pro Zeile oder per Komma getrennt"
+        />
+
+        {selectedType === TournamentTypes.ROUND_ROBIN && (
+          <FormControlLabel
+            control={<Switch checked={doubleRound} onChange={(event) => setDoubleRound(event.target.checked)} />}
+            label="Hin- und Rueckrunde"
+          />
+        )}
+
+        {selectedType === TournamentTypes.KNOCKOUT && (
+          <Stack spacing={1}>
+            <FormControlLabel
+              control={<Switch checked={useGroupStage} onChange={(event) => setUseGroupStage(event.target.checked)} />}
+              label="Mit Gruppenphase"
+            />
+            {useGroupStage && (
+              <Box sx={{ display: 'grid', gap: 1, gridTemplateColumns: '1fr 1fr' }}>
+                <TextField
+                  label="Gruppen"
+                  type="number"
+                  value={groupCount}
+                  onChange={(event) => setGroupCount(Number(event.target.value))}
+                  inputProps={{ min: 2 }}
+                />
+                <TextField
+                  label="Qualifikanten"
+                  type="number"
+                  value={qualifiersPerGroup}
+                  onChange={(event) => setQualifiersPerGroup(Number(event.target.value))}
+                  inputProps={{ min: 1 }}
+                />
+              </Box>
+            )}
+            <FormControlLabel
+              control={
+                <Switch checked={thirdPlaceMatch} onChange={(event) => setThirdPlaceMatch(event.target.checked)} />
+              }
+              label="Spiel um Platz 3"
+            />
+          </Stack>
+        )}
+
+        {selectedType === TournamentTypes.SWISS && (
+          <TextField
+            label="Runden"
+            type="number"
+            value={swissRoundsCount}
+            onChange={(event) => setSwissRoundsCount(Number(event.target.value))}
+            fullWidth
+            margin="normal"
+            inputProps={{ min: 2 }}
+          />
+        )}
+
+        {selectedType === TournamentTypes.CHRISTMAS && (
+          <FormControlLabel
+            control={
+              <Switch checked={thirdPlaceMatch} onChange={(event) => setThirdPlaceMatch(event.target.checked)} />
+            }
+            label="Spiel um Platz 3"
+          />
+        )}
+
+        {selectedType === TournamentTypes.DOUBLE_ELIMINATION && (
+          <FormControlLabel
+            control={<Switch checked={bracketReset} onChange={(event) => setBracketReset(event.target.checked)} />}
+            label="Bracket-Reset-Finale aktivieren"
+          />
+        )}
 
         <Stack direction={{ xs: 'column-reverse', sm: 'row' }} justifyContent="flex-end" spacing={1.5} sx={{ mt: 2 }}>
           <Button onClick={handleClose}>Abbrechen</Button>
