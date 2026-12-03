@@ -31,9 +31,9 @@ Blatt stehen.
 ## Acceptance criteria
 ### Inhalt eines Spielzettels
 - **AC1** Given ein Duell, when sein Spielzettel erzeugt wird, then zeigt er den Turniernamen, den Rundentitel (z. B. "Vorrunde 2" oder "Halbfinale") und die Duellnummer innerhalb der Runde.
-- **AC2** Given ein Duell mit Team 1 (A1 / B1) und Team 2 (A2 / B2), when sein Spielzettel erzeugt wird, then enthält er die drei Zeilen "Einzel A" mit A1 gegen A2, "Einzel B" mit B1 gegen B2 und "Team-Match" mit A1 / B1 gegen A2 / B2, jeweils mit den Spielernamen.
+- **AC2** Given ein Duell mit Team 1 (A1 / B1) und Team 2 (A2 / B2), when sein Spielzettel erzeugt wird, then enthält er die drei Zeilen "Einzel A" mit A1 und A2, "Einzel B" mit B1 und B2 und "Team-Match" mit A1 / B1 und A2 / B2, jeweils mit den Spielernamen untereinander und ohne das Wort "gegen".
 - **AC3** Given ein Spielzettel, when er angezeigt wird, then hat jede der drei Zeilen 5 leere Felder für die Satzpunkte (Satz 1 bis 5) und ein leeres Feld für das Satzergebnis (z. B. 3:1).
-- **AC4** Given ein Spielzettel, when er angezeigt wird, then gibt es ein leeres Feld für das Gesamtergebnis des Duells (gewonnene Matches je Team) und je ein Unterschriftsfeld für beide Teams.
+- **AC4** Given ein Spielzettel, when er angezeigt wird, then gibt es ein leeres Feld für das Gesamtergebnis des Duells (gewonnene Matches je Team) und keine Unterschriftsfelder.
 - **AC5** Given ein Duell mit bereits eingetragenen Ergebnissen, when sein Spielzettel erzeugt wird, then sind alle Ergebnisfelder trotzdem leer.
 
 ### Drucken
