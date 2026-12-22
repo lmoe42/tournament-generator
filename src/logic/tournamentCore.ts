@@ -1,4 +1,5 @@
 import {
+  AmericanoTournament,
   ChristmasTournament,
   ConsolationTournament,
   DoubleEliminationTournament,
@@ -23,6 +24,12 @@ export const defaultScoring: ScoringConfig = {
   loss: 0,
   bye: 3,
 };
+
+/** With one round less than participants, 4 or 8 participants play with everyone exactly once. */
+export const getDefaultAmericanoSettings = (participantsCount: number): AmericanoTournament['settings'] => ({
+  roundsCount: Math.min(Math.max(participantsCount, 4) - 1, 15),
+  pointsPerMatch: 24,
+});
 
 type CompleteMatchOptions = {
   allowDraw: boolean;
@@ -225,6 +232,18 @@ const normalizeConsolation = (
   placements: tournament.placements ?? [],
 });
 
+const normalizeAmericano = (tournament: Partial<AmericanoTournament> & { name: string }): AmericanoTournament => ({
+  name: tournament.name,
+  participants: tournament.participants ?? [],
+  type: TournamentTypes.AMERICANO,
+  status: tournament.status ?? TournamentStatus.DRAFT,
+  rounds: tournament.rounds ?? [],
+  standings: tournament.standings ?? [],
+  placements: tournament.placements ?? [],
+  tieBreakOrder: tournament.tieBreakOrder,
+  settings: { ...getDefaultAmericanoSettings(tournament.participants?.length ?? 0), ...tournament.settings },
+});
+
 const normalizeChristmas = (tournament: Partial<ChristmasTournament> & { name: string }): ChristmasTournament => ({
   ...tournament,
   name: tournament.name,
@@ -257,6 +276,8 @@ export const normalizeTournament = (
       return normalizeDoubleElimination(tournament as Partial<DoubleEliminationTournament> & { name: string });
     case TournamentTypes.CONSOLATION:
       return normalizeConsolation(tournament as Partial<ConsolationTournament> & { name: string });
+    case TournamentTypes.AMERICANO:
+      return normalizeAmericano(tournament as Partial<AmericanoTournament> & { name: string });
     case TournamentTypes.CHRISTMAS:
       return normalizeChristmas(tournament as Partial<ChristmasTournament> & { name: string });
     case TournamentTypes.STRONGMAN:

@@ -1,5 +1,6 @@
 import React from 'react';
 import { Box, Button, Typography } from '@mui/material';
+import TournamentAmericano from 'components/americano/TournamentAmericano';
 import TournamentChristmas from 'components/christmas/TournamentChristmas';
 import TournamentConsolation from 'components/consolation/TournamentConsolation';
 import TournamentDoubleElimination from 'components/double-elimination/TournamentDoubleElimination';
@@ -40,6 +41,8 @@ const Tournament: React.FC = () => {
         return <TournamentDoubleElimination initialTournament={selectedTournament} />;
       case TournamentTypes.CONSOLATION:
         return <TournamentConsolation initialTournament={selectedTournament} />;
+      case TournamentTypes.AMERICANO:
+        return <TournamentAmericano initialTournament={selectedTournament} />;
       case TournamentTypes.CHRISTMAS:
         return <TournamentChristmas initialTournament={selectedTournament} />;
       default:

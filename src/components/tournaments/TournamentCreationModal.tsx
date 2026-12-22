@@ -13,6 +13,7 @@ import {
 import { visuallyHidden } from '@mui/utils';
 import React, { useState } from 'react';
 
+import { createAmericanoTournament } from 'logic/americanoTournament';
 import { createTournament } from 'logic/persistence';
 import { createChristmasTournament } from 'logic/christmasTournament';
 import { createConsolationTournament } from 'logic/consolationTournament';
@@ -20,7 +21,7 @@ import { createDoubleEliminationTournament } from 'logic/doubleEliminationTourna
 import { createKnockoutTournament } from 'logic/knockoutTournament';
 import { createRoundRobinTournament } from 'logic/roundRobinTournament';
 import { createSwissTournament, getSwissWarnings, recommendSwissRounds } from 'logic/swissTournament';
-import { defaultScoring } from 'logic/tournamentCore';
+import { defaultScoring, getDefaultAmericanoSettings } from 'logic/tournamentCore';
 import { ScoringConfig, Tournament, TournamentTypes } from 'types';
 import { useNavigate } from 'react-router-dom';
 
@@ -30,6 +31,8 @@ const scoringLabels: Record<keyof ScoringConfig, string> = {
   loss: 'Punkte Niederlage',
   bye: 'Punkte Freilos',
 };
+
+const defaultAmericanoSettings = getDefaultAmericanoSettings(0);
 
 interface TournamentCreationModalProps {
   open: boolean; // Modal open state
@@ -46,6 +49,7 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
   const [qualifiersPerGroup, setQualifiersPerGroup] = useState(1);
   const [thirdPlaceMatch, setThirdPlaceMatch] = useState(false);
   const [swissRoundsCount, setSwissRoundsCount] = useState(3);
+  const [americanoSettings, setAmericanoSettings] = useState(defaultAmericanoSettings);
   const [bracketReset, setBracketReset] = useState(true);
   const [scoring, setScoring] = useState(defaultScoring);
   const [error, setError] = useState('');
@@ -72,6 +76,7 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
     setQualifiersPerGroup(1);
     setThirdPlaceMatch(false);
     setSwissRoundsCount(3);
+    setAmericanoSettings(defaultAmericanoSettings);
     setBracketReset(true);
     setScoring(defaultScoring);
     setError('');
@@ -82,11 +87,16 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
     onClose();
   };
 
-  const parseParticipants = (): string[] => {
-    return participantsText
+  const parseParticipants = (text = participantsText): string[] => {
+    return text
       .split(/[\n,]/)
       .map((participant) => participant.trim())
       .filter(Boolean);
+  };
+
+  const suggestAmericanoRounds = (participantsCount: number) => {
+    const { roundsCount } = getDefaultAmericanoSettings(participantsCount);
+    setAmericanoSettings((current) => ({ ...current, roundsCount }));
   };
 
   const usesScoring =
@@ -118,6 +128,8 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
         return createDoubleEliminationTournament({ name, participants, bracketReset });
       case TournamentTypes.CONSOLATION:
         return createConsolationTournament({ name, participants });
+      case TournamentTypes.AMERICANO:
+        return createAmericanoTournament({ name, participants, ...americanoSettings });
       case TournamentTypes.CHRISTMAS:
         return createChristmasTournament({ name, participants, thirdPlaceMatch });
       case TournamentTypes.STRONGMAN:
@@ -218,6 +230,9 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
               const participantCount = parseParticipants().length;
               setSwissRoundsCount(participantCount > 0 ? recommendSwissRounds(participantCount) : 3);
             }
+            if (nextType === TournamentTypes.AMERICANO) {
+              suggestAmericanoRounds(parseParticipants().length);
+            }
           }}
           fullWidth
           margin="normal"
@@ -241,6 +256,9 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
                 .map((participant) => participant.trim())
                 .filter(Boolean).length;
               setSwissRoundsCount(participantCount > 0 ? recommendSwissRounds(participantCount) : 3);
+            }
+            if (selectedType === TournamentTypes.AMERICANO) {
+              suggestAmericanoRounds(parseParticipants(e.target.value).length);
             }
           }}
           fullWidth
@@ -308,6 +326,29 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
               {warning}
             </Alert>
           ))}
+
+        {selectedType === TournamentTypes.AMERICANO && (
+          <Box sx={{ display: 'grid', gap: 1, gridTemplateColumns: '1fr 1fr', mt: 1 }}>
+            <TextField
+              label="Runden"
+              type="number"
+              value={americanoSettings.roundsCount}
+              onChange={(event) =>
+                setAmericanoSettings({ ...americanoSettings, roundsCount: Number(event.target.value) })
+              }
+              inputProps={{ min: 1 }}
+            />
+            <TextField
+              label="Punkte pro Spiel"
+              type="number"
+              value={americanoSettings.pointsPerMatch}
+              onChange={(event) =>
+                setAmericanoSettings({ ...americanoSettings, pointsPerMatch: Number(event.target.value) })
+              }
+              inputProps={{ min: 1 }}
+            />
+          </Box>
+        )}
 
         {usesScoring && (
           <Box sx={{ display: 'grid', gap: 1, gridTemplateColumns: '1fr 1fr', mt: 1 }}>

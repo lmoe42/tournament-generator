@@ -6,6 +6,7 @@ export enum TournamentTypes {
   DOUBLE_ELIMINATION = 'Doppel-KO-System',
   CHRISTMAS = 'Weihnachtsturnier',
   CONSOLATION = 'KO mit Trostrunde',
+  AMERICANO = 'Americano',
 }
 
 export enum TournamentStatus {
@@ -36,7 +37,8 @@ export type TournamentPhase =
   | 'winner-bracket'
   | 'loser-bracket'
   | 'grand-final'
-  | 'consolation';
+  | 'consolation'
+  | 'americano';
 
 export type MatchResult = {
   scoreA: number;
@@ -51,6 +53,9 @@ export type Match = {
   phase: TournamentPhase;
   participantA?: string;
   participantB?: string;
+  /** Players of both sides when teams change per match; participantA and participantB then hold the team labels. */
+  teamA?: [string, string];
+  teamB?: [string, string];
   groupId?: string;
   status: MatchStatus;
   result?: MatchResult;
@@ -155,12 +160,23 @@ export type ConsolationTournament = GenericTournamentBase & {
   type: TournamentTypes.CONSOLATION;
 };
 
+/** Two against two with changing partners; everyone collects the points of their teams for themselves. */
+export type AmericanoTournament = GenericTournamentBase & {
+  type: TournamentTypes.AMERICANO;
+  settings: {
+    roundsCount: number;
+    /** Points shared out in every match; both scores add up to it. */
+    pointsPerMatch: number;
+  };
+};
+
 export type GenericTournament =
   | RoundRobinTournament
   | KnockoutTournament
   | SwissTournament
   | DoubleEliminationTournament
-  | ConsolationTournament;
+  | ConsolationTournament
+  | AmericanoTournament;
 
 export type TournamentSummary = {
   name: string;
