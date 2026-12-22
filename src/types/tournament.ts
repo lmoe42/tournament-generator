@@ -7,6 +7,7 @@ export enum TournamentTypes {
   CHRISTMAS = 'Weihnachtsturnier',
   CONSOLATION = 'KO mit Trostrunde',
   AMERICANO = 'Americano',
+  KAISER = 'Kaiserturnier',
 }
 
 export enum TournamentStatus {
@@ -38,7 +39,8 @@ export type TournamentPhase =
   | 'loser-bracket'
   | 'grand-final'
   | 'consolation'
-  | 'americano';
+  | 'americano'
+  | 'kaiser';
 
 export type MatchResult = {
   scoreA: number;
@@ -170,13 +172,22 @@ export type AmericanoTournament = GenericTournamentBase & {
   };
 };
 
+/** King of the court: winners move up one field, losers move down one; the last round decides the places. */
+export type KaiserTournament = GenericTournamentBase & {
+  type: TournamentTypes.KAISER;
+  settings: {
+    roundsCount: number;
+  };
+};
+
 export type GenericTournament =
   | RoundRobinTournament
   | KnockoutTournament
   | SwissTournament
   | DoubleEliminationTournament
   | ConsolationTournament
-  | AmericanoTournament;
+  | AmericanoTournament
+  | KaiserTournament;
 
 export type TournamentSummary = {
   name: string;

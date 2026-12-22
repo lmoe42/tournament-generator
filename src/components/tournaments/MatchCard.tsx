@@ -6,6 +6,7 @@ import { Match, MatchStatus } from 'types';
 
 interface MatchCardProps {
   match: Match;
+  title?: string;
   onSubmit?: (matchId: string, scoreA: number, scoreB: number) => void;
 }
 
@@ -21,7 +22,7 @@ const getStatusLabel = (match: Match): string => {
   return match.participantA && match.participantB ? 'Offen' : 'Wartet';
 };
 
-const MatchCard: React.FC<MatchCardProps> = ({ match, onSubmit }) => {
+const MatchCard: React.FC<MatchCardProps> = ({ match, title = 'Match', onSubmit }) => {
   const [scoreA, setScoreA] = useState(match.result?.scoreA?.toString() ?? '');
   const [scoreB, setScoreB] = useState(match.result?.scoreB?.toString() ?? '');
 
@@ -48,7 +49,7 @@ const MatchCard: React.FC<MatchCardProps> = ({ match, onSubmit }) => {
       <Stack spacing={1.25}>
         <Stack direction="row" justifyContent="space-between" spacing={1}>
           <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 800, textTransform: 'uppercase' }}>
-            Match
+            {title}
           </Typography>
           <Chip
             label={getStatusLabel(match)}
