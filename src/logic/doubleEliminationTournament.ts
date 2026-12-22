@@ -17,7 +17,7 @@ type CreateDoubleEliminationTournamentInput = {
 };
 
 /** A name, null when the slot stays empty for good (bye), undefined while the participant is still unknown. */
-type Slot = string | null | undefined;
+export type Slot = string | null | undefined;
 type Slots = [Slot, Slot];
 
 const WIN_POINTS = 3;
@@ -69,7 +69,8 @@ const createFirstRoundSlots = (participants: string[], bracketSize: number): Slo
   );
 };
 
-const resolveMatch = (emptyMatch: Match, [slotA, slotB]: Slots, previousMatch: Match | undefined): Match => {
+/** Fills a match from its slots. A known result only survives while the match still has the same participants. */
+export const resolveMatch = (emptyMatch: Match, [slotA, slotB]: Slots, previousMatch: Match | undefined): Match => {
   if (slotA === null || slotB === null) {
     const participant = slotA ?? slotB ?? undefined;
 

@@ -5,6 +5,7 @@ export enum TournamentTypes {
   SWISS = 'Schweizer System',
   DOUBLE_ELIMINATION = 'Doppel-KO-System',
   CHRISTMAS = 'Weihnachtsturnier',
+  CONSOLATION = 'KO mit Trostrunde',
 }
 
 export enum TournamentStatus {
@@ -34,7 +35,8 @@ export type TournamentPhase =
   | 'swiss'
   | 'winner-bracket'
   | 'loser-bracket'
-  | 'grand-final';
+  | 'grand-final'
+  | 'consolation';
 
 export type MatchResult = {
   scoreA: number;
@@ -148,11 +150,17 @@ export type DoubleEliminationTournament = GenericTournamentBase & {
   eliminated: string[];
 };
 
+/** Knockout tournament in which everyone who loses their first played match continues in a consolation bracket. */
+export type ConsolationTournament = GenericTournamentBase & {
+  type: TournamentTypes.CONSOLATION;
+};
+
 export type GenericTournament =
   | RoundRobinTournament
   | KnockoutTournament
   | SwissTournament
-  | DoubleEliminationTournament;
+  | DoubleEliminationTournament
+  | ConsolationTournament;
 
 export type TournamentSummary = {
   name: string;

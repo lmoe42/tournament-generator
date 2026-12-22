@@ -15,6 +15,7 @@ import React, { useState } from 'react';
 
 import { createTournament } from 'logic/persistence';
 import { createChristmasTournament } from 'logic/christmasTournament';
+import { createConsolationTournament } from 'logic/consolationTournament';
 import { createDoubleEliminationTournament } from 'logic/doubleEliminationTournament';
 import { createKnockoutTournament } from 'logic/knockoutTournament';
 import { createRoundRobinTournament } from 'logic/roundRobinTournament';
@@ -115,6 +116,8 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
         return createSwissTournament({ name, participants, roundsCount: swissRoundsCount, scoring });
       case TournamentTypes.DOUBLE_ELIMINATION:
         return createDoubleEliminationTournament({ name, participants, bracketReset });
+      case TournamentTypes.CONSOLATION:
+        return createConsolationTournament({ name, participants });
       case TournamentTypes.CHRISTMAS:
         return createChristmasTournament({ name, participants, thirdPlaceMatch });
       case TournamentTypes.STRONGMAN:

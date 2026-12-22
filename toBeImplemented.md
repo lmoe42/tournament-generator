@@ -8,7 +8,7 @@ Die App soll von einer Strongman-spezifischen Punkteverwaltung zu einem allgemei
 
 Die bestehende Strongman-Logik bleibt als eigener Turniertyp neben den generischen Turnierarten erhalten.
 
-**Kurzfassung:** Alle Anforderungen an die vier generischen Turnierarten sind umgesetzt.
+**Kurzfassung:** Alle Anforderungen an die fünf generischen Turnierarten sind umgesetzt.
 
 Das Weihnachtsturnier ist nicht Teil dieses Dokuments. Seine Anforderungen stehen unter `specs/`. Die Spec `2026-12-03-weihnachtsturnier-spielzettel` ist freigegeben, aber noch nicht umgesetzt.
 
@@ -16,7 +16,7 @@ Legende: `[x]` umgesetzt, `[ ]` offen.
 
 ## Verhalten bei Korrekturen und Gleichstand
 
-- **Korrekturen:** Ändert eine Korrektur spätere Paarungen, löscht die App die betroffenen Ergebnisse nach einer Rückfrage. Im KO-Turnier und Doppel-KO betrifft das nur die abhängigen Matches, im Schweizer System alle späteren Runden. Eine Gruppenkorrektur verwirft die KO-Phase, wenn sich die Qualifikanten oder ihre Gruppenplätze ändern.
+- **Korrekturen:** Ändert eine Korrektur spätere Paarungen, löscht die App die betroffenen Ergebnisse nach einer Rückfrage. Im KO-Turnier, Doppel-KO und KO mit Trostrunde betrifft das nur die abhängigen Matches, im Schweizer System alle späteren Runden. Eine Gruppenkorrektur verwirft die KO-Phase, wenn sich die Qualifikanten oder ihre Gruppenplätze ändern.
 - **Zurücksetzen:** "Zurücksetzen" löscht nach einer Rückfrage alle Paarungen und Ergebnisse. Teilnehmer und Einstellungen bleiben und sind danach wieder änderbar.
 - **Gleichstand:** Sind Teilnehmer in allen Kriterien gleich, kann die Turnierleitung die Reihenfolge festlegen: im Rundenturnier und Schweizer System nach dem letzten Match, in Gruppen vor dem Start der KO-Phase. Ohne Entscheidung gilt die alphabetische Reihenfolge. Gespeichert wird sie im optionalen Feld `tieBreakOrder`.
 - **Ältere Speicherstände:** Laufende KO- und Doppel-KO-Turniere, die wegen früherer Fehler hängen, werden beim Öffnen repariert. Eine KO-Phase, die noch ohne Kreuzpaarungen gestartet wurde, behält ihren Turnierbaum und ihre Ergebnisse.
@@ -47,10 +47,10 @@ Legende: `[x]` umgesetzt, `[ ]` offen.
 
 ### Darstellung
 
-- [x] Grafischer Turnierbaum für KO- und Doppel-KO-Turniere.
+- [x] Grafischer Turnierbaum für KO- und Doppel-KO-Turniere sowie KO mit Trostrunde (Hauptbaum und Trostrunde).
 - [x] Tabelle und Spielplan für das Rundenturnier.
 - [x] Rundenliste, Paarungen und Tabelle für das Schweizer System.
-- [x] Ergebnisseite mit Endplatzierungen für jede Turnierart. Wer im KO-Turnier in derselben Runde ausscheidet, teilt sich den Platz.
+- [x] Ergebnisseite mit Endplatzierungen für jede Turnierart. Wer im KO-Turnier oder im Hauptbaum von KO mit Trostrunde in derselben Runde ausscheidet, teilt sich den Platz.
 - [x] URL-sichere Navigation mit kodierten Turniernamen.
 
 ### Persistenz
@@ -195,9 +195,29 @@ Im Doppel-KO-System scheidet ein Teilnehmer erst nach zwei Niederlagen aus. Es g
 - [x] Ein Teilnehmer wird nach zwei Niederlagen nicht erneut in ein Match gesetzt.
 - [x] Ergebnisse im Gewinnerbaum müssen die Folgeplatzierung im Verliererbaum konsistent aktualisieren.
 
+## Turnierart: KO mit Trostrunde
+
+Der Hauptbaum läuft wie ein KO-Turnier ohne Gruppenphase. Wer sein erstes gespieltes Match verliert, spielt in einem zweiten KO-Baum, der Trostrunde, weiter.
+
+### Anforderungen
+
+- [x] Verlierer ihres ersten gespielten Matches wechseln automatisch in die Trostrunde, auch wenn sie vorher ein Freilos hatten.
+- [x] Wer nach einem Sieg im Hauptbaum oder in der Trostrunde verliert, scheidet aus.
+- [x] Das letzte Match der Trostrunde bestimmt den "Sieger der Trostrunde". Er wird auf der Turnierseite angezeigt.
+- [x] Freilose werden in beiden Bäumen automatisch aufgelöst. In der Trostrunde gehen sie zuerst an Verlierer der zweiten Hauptrunde, weil diese später dazukommen.
+- [x] Das Turnier ist abgeschlossen, wenn alle Matches beider Bäume entschieden sind.
+
+### Platzierungen
+
+- [x] Die Plätze richten sich nur nach dem Hauptbaum. Wer dort in derselben Runde ausscheidet, teilt sich den Platz.
+
+### Validierung
+
+- [x] Mindestens 4 Teilnehmer erforderlich.
+
 ## Technische Umsetzung
 
-- [x] Turnierlogik je Turnierart in eigenen Modulen: `knockoutTournament`, `roundRobinTournament`, `swissTournament` und `doubleEliminationTournament` in `src/logic/`.
+- [x] Turnierlogik je Turnierart in eigenen Modulen: `knockoutTournament`, `roundRobinTournament`, `swissTournament`, `doubleEliminationTournament` und `consolationTournament` in `src/logic/`.
 - [x] Gemeinsame Match-, Round- und Standing-Typen in `src/types/tournament.ts`.
 - [x] UI-Komponenten nach Turnierart getrennt, gemeinsame Komponenten für Match-Karten, Rundenlisten und Tabellen in `src/components/tournaments/`.
 - [x] Persistence-Schicht beibehalten und um Defaults erweitert (`normalizeTournament`).

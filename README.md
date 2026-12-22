@@ -13,9 +13,10 @@ kein Backend und keine Benutzerkonten.
 | KO-Turnier        | Ausscheidungsrunden bis zum Finale; nach Gruppenphase Kreuzpaarungen, Freilose bei Bedarf   | Gruppenphase, Gruppenzahl, Qualifikanten, Spiel um Platz 3 |
 | Schweizer System  | Feste Rundenzahl, Paarung nach aktuellem Stand, Buchholz-Wertung                            | Rundenzahl (Vorschlag nach Teilnehmerzahl)                 |
 | Doppel-KO-System  | Winner und Loser Bracket, Ausscheiden nach zwei Niederlagen                                 | Bracket-Reset-Finale                                       |
+| KO mit Trostrunde | KO-Baum; wer sein erstes gespieltes Match verliert, spielt in der Trostrunde weiter         | Keine                                                      |
 | Weihnachtsturnier | Zwei Töpfe (A/B), drei Vorrunden mit gelosten Teams, danach KO-Phase mit neu gelosten Teams | Spiel um Platz 3; Töpfe und KO-Größe auf der Turnierseite  |
 
-Rundenturnier, Schweizer System und Gruppenphase haben eine einstellbare Punktwertung. Die Setzung der vier
+Rundenturnier, Schweizer System und Gruppenphase haben eine einstellbare Punktwertung. Die Setzung der fünf
 generischen Turnierarten (alle außer Strongman und Weihnachtsturnier) lässt sich vor dem Start auslosen, und ein
 gestartetes Turnier lässt sich zurücksetzen. Wie sich Korrekturen und Gleichstände auswirken, steht in
 [toBeImplemented.md](toBeImplemented.md).

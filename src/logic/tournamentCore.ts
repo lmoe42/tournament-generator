@@ -1,5 +1,6 @@
 import {
   ChristmasTournament,
+  ConsolationTournament,
   DoubleEliminationTournament,
   GenericTournament,
   KnockoutTournament,
@@ -212,6 +213,18 @@ const normalizeDoubleElimination = (
   eliminated: tournament.eliminated ?? [],
 });
 
+const normalizeConsolation = (
+  tournament: Partial<ConsolationTournament> & { name: string },
+): ConsolationTournament => ({
+  name: tournament.name,
+  participants: tournament.participants ?? [],
+  type: TournamentTypes.CONSOLATION,
+  status: tournament.status ?? TournamentStatus.DRAFT,
+  rounds: tournament.rounds ?? [],
+  standings: tournament.standings ?? [],
+  placements: tournament.placements ?? [],
+});
+
 const normalizeChristmas = (tournament: Partial<ChristmasTournament> & { name: string }): ChristmasTournament => ({
   ...tournament,
   name: tournament.name,
@@ -242,6 +255,8 @@ export const normalizeTournament = (
       return normalizeSwiss(tournament as Partial<SwissTournament> & { name: string });
     case TournamentTypes.DOUBLE_ELIMINATION:
       return normalizeDoubleElimination(tournament as Partial<DoubleEliminationTournament> & { name: string });
+    case TournamentTypes.CONSOLATION:
+      return normalizeConsolation(tournament as Partial<ConsolationTournament> & { name: string });
     case TournamentTypes.CHRISTMAS:
       return normalizeChristmas(tournament as Partial<ChristmasTournament> & { name: string });
     case TournamentTypes.STRONGMAN:
