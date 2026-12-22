@@ -6,6 +6,7 @@ import TournamentConsolation from 'components/consolation/TournamentConsolation'
 import TournamentDoubleElimination from 'components/double-elimination/TournamentDoubleElimination';
 import TournamentKaiser from 'components/kaiser/TournamentKaiser';
 import TournamentKnockout from 'components/knockout/TournamentKnockout';
+import TournamentLadder from 'components/ladder/TournamentLadder';
 import TournamentRoundRobin from 'components/round-robin/TournamentRoundRobin';
 import TournamentSwiss from 'components/swiss/TournamentSwiss';
 import StrongmanTournamentComponent from 'components/strongman/TournamentStrongman';
@@ -46,6 +47,8 @@ const Tournament: React.FC = () => {
         return <TournamentAmericano initialTournament={selectedTournament} />;
       case TournamentTypes.KAISER:
         return <TournamentKaiser initialTournament={selectedTournament} />;
+      case TournamentTypes.LADDER:
+        return <TournamentLadder initialTournament={selectedTournament} />;
       case TournamentTypes.CHRISTMAS:
         return <TournamentChristmas initialTournament={selectedTournament} />;
       default:

@@ -1,4 +1,4 @@
-import { MatchStatus, Tournament, TournamentSummary, TournamentTypes } from 'types';
+import { MatchStatus, Tournament, TournamentStatus, TournamentSummary, TournamentTypes } from 'types';
 import { getStrongmanTournamentSummary } from 'logic/strongman/summary';
 import { CHRISTMAS_MATCH_KINDS } from 'logic/christmasTournament';
 
@@ -26,6 +26,25 @@ export const getTournamentSummary = (tournament: Tournament): TournamentSummary 
         completedFields,
         totalFields,
         progress: totalFields > 0 ? Math.round((completedFields / totalFields) * 100) : 0,
+      };
+    }
+    case TournamentTypes.LADDER: {
+      const challengesCount = tournament.rounds.flatMap((round) => round.matches).length;
+      // A ladder has no natural end, so ending it counts as one more open step while it is running.
+      const totalFields = challengesCount + (tournament.status === TournamentStatus.RUNNING ? 1 : 0);
+
+      return {
+        name: tournament.name,
+        type: tournament.type,
+        participantsCount: tournament.participants.length,
+        primaryCount: {
+          label: 'Herausforderungen',
+          value: challengesCount,
+        },
+        completedFields: challengesCount,
+        totalFields,
+        // Rounded down, so that a long running ladder never shows 100 %.
+        progress: totalFields > 0 ? Math.floor((challengesCount / totalFields) * 100) : 0,
       };
     }
     case TournamentTypes.ROUND_ROBIN:

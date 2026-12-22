@@ -8,7 +8,7 @@ Die App soll von einer Strongman-spezifischen Punkteverwaltung zu einem allgemei
 
 Die bestehende Strongman-Logik bleibt als eigener Turniertyp neben den generischen Turnierarten erhalten.
 
-**Kurzfassung:** Alle Anforderungen an die sieben generischen Turnierarten sind umgesetzt.
+**Kurzfassung:** Alle Anforderungen an die acht generischen Turnierarten sind umgesetzt.
 
 Das Weihnachtsturnier ist nicht Teil dieses Dokuments. Seine Anforderungen stehen unter `specs/`. Die Spec `2026-12-03-weihnachtsturnier-spielzettel` ist freigegeben, aber noch nicht umgesetzt.
 
@@ -16,7 +16,7 @@ Legende: `[x]` umgesetzt, `[ ]` offen.
 
 ## Verhalten bei Korrekturen und Gleichstand
 
-- **Korrekturen:** Ändert eine Korrektur spätere Paarungen, löscht die App die betroffenen Ergebnisse nach einer Rückfrage. Im KO-Turnier, Doppel-KO und KO mit Trostrunde betrifft das nur die abhängigen Matches, im Schweizer System alle späteren Runden. Im Kaiserturnier entfallen alle späteren Runden nur, wenn sich der Sieger ändert; eine reine Punktekorrektur lässt sie stehen. Im Americano steht der Spielplan ab dem Start fest, daher geht dort nichts verloren. Eine Gruppenkorrektur verwirft die KO-Phase, wenn sich die Qualifikanten oder ihre Gruppenplätze ändern.
+- **Korrekturen:** Ändert eine Korrektur spätere Paarungen, löscht die App die betroffenen Ergebnisse nach einer Rückfrage. Im KO-Turnier, Doppel-KO und KO mit Trostrunde betrifft das nur die abhängigen Matches, im Schweizer System alle späteren Runden. Im Kaiserturnier entfallen alle späteren Runden nur, wenn sich der Sieger ändert; eine reine Punktekorrektur lässt sie stehen. Im Americano steht der Spielplan ab dem Start fest, daher geht dort nichts verloren. Im Leiterturnier lässt sich nur die letzte Herausforderung rückgängig machen, weil spätere von der Rangliste davor abhängen. Eine Gruppenkorrektur verwirft die KO-Phase, wenn sich die Qualifikanten oder ihre Gruppenplätze ändern.
 - **Zurücksetzen:** "Zurücksetzen" löscht nach einer Rückfrage alle Paarungen und Ergebnisse. Teilnehmer und Einstellungen bleiben und sind danach wieder änderbar.
 - **Gleichstand:** Sind Teilnehmer in allen Kriterien gleich, kann die Turnierleitung die Reihenfolge festlegen: im Rundenturnier, Schweizer System und Americano nach dem letzten Match, in Gruppen vor dem Start der KO-Phase. Ohne Entscheidung gilt die alphabetische Reihenfolge. Gespeichert wird sie im optionalen Feld `tieBreakOrder`.
 - **Ältere Speicherstände:** Laufende KO- und Doppel-KO-Turniere, die wegen früherer Fehler hängen, werden beim Öffnen repariert. Eine KO-Phase, die noch ohne Kreuzpaarungen gestartet wurde, behält ihren Turnierbaum und ihre Ergebnisse.
@@ -52,6 +52,7 @@ Legende: `[x]` umgesetzt, `[ ]` offen.
 - [x] Rundenliste, Paarungen und Tabelle für das Schweizer System.
 - [x] Rundenliste mit pausierenden Teilnehmern und Einzeltabelle für das Americano.
 - [x] Rundenliste mit Feldern, pausierendem Teilnehmer und Platzierungen für das Kaiserturnier.
+- [x] Rangliste, Eingabe und Verlauf der Herausforderungen für das Leiterturnier.
 - [x] Ergebnisseite mit Endplatzierungen für jede Turnierart. Wer im KO-Turnier oder im Hauptbaum von KO mit Trostrunde in derselben Runde ausscheidet, teilt sich den Platz.
 - [x] URL-sichere Navigation mit kodierten Turniernamen.
 
@@ -262,9 +263,31 @@ Im Kaiserturnier sind die Felder geordnet, Feld 1 ist das "Kaiserfeld". Nach jed
 - [x] Mindestens 4 Teilnehmer und mindestens 1 Runde erforderlich.
 - [x] Unentschieden werden abgelehnt.
 
+## Turnierart: Leiterturnier
+
+Im Leiterturnier fordern Teilnehmer andere heraus, die in der Rangliste über ihnen stehen.
+
+### Anforderungen
+
+- [x] Beim Erstellen wird der maximale Platzabstand zwischen Herausforderer und Gegner festgelegt (Vorgabe 2).
+- [x] Die Setzliste ist die erste Rangliste.
+- [x] Gewinnt der Herausforderer, tauschen beide die Plätze. Sonst bleibt die Rangliste gleich.
+- [x] Alle Herausforderungen werden in der gespielten Reihenfolge angezeigt. Die letzte kann rückgängig gemacht werden, solange das Turnier läuft.
+- [x] Das Turnier hat kein natürliches Ende. Die Turnierleitung beendet es nach mindestens einer Herausforderung mit "Turnier beenden".
+- [x] In der Übersicht zählt das Beenden als offener Schritt, daher bleibt der Fortschritt bis dahin unter 100 %.
+
+### Platzierungen
+
+- [x] Die Rangliste beim Beenden ergibt die Plätze.
+
+### Validierung
+
+- [x] Mindestens 2 Teilnehmer und ein Platzabstand von mindestens 1 erforderlich.
+- [x] Unentschieden und Herausforderungen außerhalb des Platzabstands werden abgelehnt.
+
 ## Technische Umsetzung
 
-- [x] Turnierlogik je Turnierart in eigenen Modulen: `knockoutTournament`, `roundRobinTournament`, `swissTournament`, `doubleEliminationTournament`, `consolationTournament`, `americanoTournament` und `kaiserTournament` in `src/logic/`.
+- [x] Turnierlogik je Turnierart in eigenen Modulen: `knockoutTournament`, `roundRobinTournament`, `swissTournament`, `doubleEliminationTournament`, `consolationTournament`, `americanoTournament`, `kaiserTournament` und `ladderTournament` in `src/logic/`.
 - [x] Gemeinsame Match-, Round- und Standing-Typen in `src/types/tournament.ts`.
 - [x] UI-Komponenten nach Turnierart getrennt, gemeinsame Komponenten für Match-Karten, Rundenlisten und Tabellen in `src/components/tournaments/`.
 - [x] Persistence-Schicht beibehalten und um Defaults erweitert (`normalizeTournament`).

@@ -8,6 +8,7 @@ export enum TournamentTypes {
   CONSOLATION = 'KO mit Trostrunde',
   AMERICANO = 'Americano',
   KAISER = 'Kaiserturnier',
+  LADDER = 'Leiterturnier',
 }
 
 export enum TournamentStatus {
@@ -40,7 +41,8 @@ export type TournamentPhase =
   | 'grand-final'
   | 'consolation'
   | 'americano'
-  | 'kaiser';
+  | 'kaiser'
+  | 'ladder';
 
 export type MatchResult = {
   scoreA: number;
@@ -180,6 +182,15 @@ export type KaiserTournament = GenericTournamentBase & {
   };
 };
 
+/** Ladder: participants challenge others above them and swap places when they win; the organizer ends it. */
+export type LadderTournament = GenericTournamentBase & {
+  type: TournamentTypes.LADDER;
+  settings: {
+    /** How many places above the challenger an opponent may be. */
+    challengeRange: number;
+  };
+};
+
 export type GenericTournament =
   | RoundRobinTournament
   | KnockoutTournament
@@ -187,7 +198,8 @@ export type GenericTournament =
   | DoubleEliminationTournament
   | ConsolationTournament
   | AmericanoTournament
-  | KaiserTournament;
+  | KaiserTournament
+  | LadderTournament;
 
 export type TournamentSummary = {
   name: string;

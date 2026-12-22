@@ -6,6 +6,7 @@ import {
   GenericTournament,
   KaiserTournament,
   KnockoutTournament,
+  LadderTournament,
   Match,
   MatchResult,
   MatchStatus,
@@ -33,6 +34,8 @@ export const getDefaultAmericanoSettings = (participantsCount: number): American
 });
 
 export const DEFAULT_KAISER_ROUNDS = 5;
+
+export const DEFAULT_LADDER_CHALLENGE_RANGE = 2;
 
 type CompleteMatchOptions = {
   allowDraw: boolean;
@@ -258,6 +261,17 @@ const normalizeKaiser = (tournament: Partial<KaiserTournament> & { name: string 
   settings: { roundsCount: tournament.settings?.roundsCount ?? DEFAULT_KAISER_ROUNDS },
 });
 
+const normalizeLadder = (tournament: Partial<LadderTournament> & { name: string }): LadderTournament => ({
+  name: tournament.name,
+  participants: tournament.participants ?? [],
+  type: TournamentTypes.LADDER,
+  status: tournament.status ?? TournamentStatus.DRAFT,
+  rounds: tournament.rounds ?? [],
+  standings: tournament.standings ?? [],
+  placements: tournament.placements ?? [],
+  settings: { challengeRange: tournament.settings?.challengeRange ?? DEFAULT_LADDER_CHALLENGE_RANGE },
+});
+
 const normalizeChristmas = (tournament: Partial<ChristmasTournament> & { name: string }): ChristmasTournament => ({
   ...tournament,
   name: tournament.name,
@@ -294,6 +308,8 @@ export const normalizeTournament = (
       return normalizeAmericano(tournament as Partial<AmericanoTournament> & { name: string });
     case TournamentTypes.KAISER:
       return normalizeKaiser(tournament as Partial<KaiserTournament> & { name: string });
+    case TournamentTypes.LADDER:
+      return normalizeLadder(tournament as Partial<LadderTournament> & { name: string });
     case TournamentTypes.CHRISTMAS:
       return normalizeChristmas(tournament as Partial<ChristmasTournament> & { name: string });
     case TournamentTypes.STRONGMAN:

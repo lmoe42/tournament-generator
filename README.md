@@ -16,9 +16,10 @@ kein Backend und keine Benutzerkonten.
 | KO mit Trostrunde | KO-Baum; wer sein erstes gespieltes Match verliert, spielt in der Trostrunde weiter         | Keine                                                      |
 | Americano         | Zwei gegen zwei mit wechselnden Partnern, Einzeltabelle nach Punkteschnitt pro Spiel        | Rundenzahl (Vorschlag), Punkte pro Spiel                   |
 | Kaiserturnier     | Sieger rücken ein Feld auf, Verlierer ein Feld ab; die letzte Runde entscheidet die Plätze  | Rundenzahl (Vorgabe 5)                                     |
+| Leiterturnier     | Herausforderungen nach oben, bei Sieg Platztausch; die Turnierleitung beendet das Turnier   | Maximaler Platzabstand (Vorgabe 2)                         |
 | Weihnachtsturnier | Zwei Töpfe (A/B), drei Vorrunden mit gelosten Teams, danach KO-Phase mit neu gelosten Teams | Spiel um Platz 3; Töpfe und KO-Größe auf der Turnierseite  |
 
-Rundenturnier, Schweizer System und Gruppenphase haben eine einstellbare Punktwertung. Die Setzung der sieben
+Rundenturnier, Schweizer System und Gruppenphase haben eine einstellbare Punktwertung. Die Setzung der acht
 generischen Turnierarten (alle außer Strongman und Weihnachtsturnier) lässt sich vor dem Start auslosen, und ein
 gestartetes Turnier lässt sich zurücksetzen. Wie sich Korrekturen und Gleichstände auswirken, steht in
 [toBeImplemented.md](toBeImplemented.md).
