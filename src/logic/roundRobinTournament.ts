@@ -8,7 +8,8 @@ import {
   TournamentStatus,
   TournamentTypes,
 } from 'types';
-import { completeMatch, createByeMatch, defaultScoring } from 'logic/tournamentCore';
+import { rankStandings } from 'logic/tieBreak';
+import { completeMatch, createByeMatch, defaultScoring, validateScoring } from 'logic/tournamentCore';
 
 type CreateRoundRobinTournamentInput = {
   name: string;
@@ -46,9 +47,10 @@ const createRound = (
   roundParticipants: Array<string | undefined>,
   roundNumber: number,
   leg: number,
-  reverseHomeAway: boolean,
+  legLabel: string | undefined,
 ): Round => {
   const roundId = makeRoundId(leg, roundNumber);
+  const reverseHomeAway = leg === 2;
   const matches: Match[] = [];
 
   for (let index = 0; index < roundParticipants.length / 2; index += 1) {
@@ -86,7 +88,7 @@ const createRound = (
 
   return {
     id: roundId,
-    name: `Runde ${roundNumber}`,
+    name: legLabel ? `Runde ${roundNumber} (${legLabel})` : `Runde ${roundNumber}`,
     roundNumber,
     phase: 'round-robin',
     matches,
@@ -101,10 +103,12 @@ const createSchedule = (participants: string[], doubleRound: boolean): Round[] =
   let roundParticipants = participantsWithBye;
 
   for (let leg = 1; leg <= legs; leg += 1) {
+    const legLabel = doubleRound ? (leg === 1 ? 'Hinrunde' : 'Rückrunde') : undefined;
+
     for (let roundIndex = 0; roundIndex < roundsPerLeg; roundIndex += 1) {
       const roundNumber = (leg - 1) * roundsPerLeg + roundIndex + 1;
 
-      rounds.push(createRound(roundParticipants, roundNumber, leg, leg === 2));
+      rounds.push(createRound(roundParticipants, roundNumber, leg, legLabel));
       roundParticipants = rotateParticipants(roundParticipants);
     }
   }
@@ -160,46 +164,25 @@ const getHeadToHeadWinner = (participantA: string, participantB: string, matches
   const directMatches = matches.filter(
     (match) =>
       match.status === MatchStatus.COMPLETED &&
-      match.participantA &&
-      match.participantB &&
       ((match.participantA === participantA && match.participantB === participantB) ||
         (match.participantA === participantB && match.participantB === participantA)),
   );
 
-  if (directMatches.length !== 1) {
-    return undefined;
-  }
-
-  return directMatches[0].winner;
+  return directMatches.length === 1 ? directMatches[0].winner : undefined;
 };
 
-const sortStandings = (standings: Standing[], matches: Match[]): Standing[] =>
-  [...standings].sort((standingA, standingB) => {
-    const valueComparisons = [
-      standingB.points - standingA.points,
-      standingB.scoreDiff - standingA.scoreDiff,
-      standingB.scoreFor - standingA.scoreFor,
-    ];
-    const valueComparison = valueComparisons.find((comparison) => comparison !== 0);
+/** Conclusive only if the direct wins among the tied participants give everyone a different rank. */
+const resolveByHeadToHead = (participants: string[], matches: Match[]): string[] | undefined => {
+  const directWins = (participant: string): number =>
+    participants.filter((opponent) => getHeadToHeadWinner(participant, opponent, matches) === participant).length;
+  const ordered = [...participants].sort((a, b) => directWins(b) - directWins(a));
 
-    if (valueComparison) {
-      return valueComparison;
-    }
+  return ordered.every((participant, index) => directWins(participant) === participants.length - 1 - index)
+    ? ordered
+    : undefined;
+};
 
-    const headToHeadWinner = getHeadToHeadWinner(standingA.participant, standingB.participant, matches);
-
-    if (headToHeadWinner === standingA.participant) {
-      return -1;
-    }
-
-    if (headToHeadWinner === standingB.participant) {
-      return 1;
-    }
-
-    return standingA.participant.localeCompare(standingB.participant);
-  });
-
-const calculateStandings = (tournament: RoundRobinTournament): Standing[] => {
+const rankParticipants = (tournament: RoundRobinTournament) => {
   const standingsByParticipant = new Map(
     tournament.participants.map((participant) => [participant, createEmptyStanding(participant)]),
   );
@@ -207,16 +190,27 @@ const calculateStandings = (tournament: RoundRobinTournament): Standing[] => {
 
   matches.forEach((match) => applyResultToStandings(standingsByParticipant, match, tournament.settings.scoring));
 
-  return sortStandings(Array.from(standingsByParticipant.values()), matches).map((standing, index) => ({
-    ...standing,
-    place: index + 1,
-  }));
+  return rankStandings(Array.from(standingsByParticipant.values()), {
+    compare: (standingA, standingB) =>
+      standingB.points - standingA.points ||
+      standingB.scoreDiff - standingA.scoreDiff ||
+      standingB.scoreFor - standingA.scoreFor,
+    resolveDirectly: (participants) => resolveByHeadToHead(participants, matches),
+    tieBreakOrder: tournament.tieBreakOrder,
+  });
+};
+
+const calculateStandings = (tournament: RoundRobinTournament): Standing[] => rankParticipants(tournament).standings;
+
+const ensureEnoughParticipants = (participants: string[]): void => {
+  if (participants.length < 2) {
+    throw new Error('A round robin tournament needs at least two participants.');
+  }
 };
 
 export const createRoundRobinTournament = (input: CreateRoundRobinTournamentInput): RoundRobinTournament => {
-  if (input.participants.length < 2) {
-    throw new Error('A round robin tournament needs at least two participants.');
-  }
+  ensureEnoughParticipants(input.participants);
+  validateScoring(input.scoring ?? defaultScoring);
 
   const tournament: RoundRobinTournament = {
     name: input.name,
@@ -247,6 +241,8 @@ export const isRoundRobinComplete = (tournament: RoundRobinTournament): boolean 
 };
 
 export const startRoundRobinTournament = (tournament: RoundRobinTournament): RoundRobinTournament => {
+  ensureEnoughParticipants(tournament.participants);
+
   const rounds =
     tournament.rounds.length > 0
       ? tournament.rounds
@@ -304,3 +300,6 @@ export const updateRoundRobinMatchResult = (
 };
 
 export const getRoundRobinStandings = (tournament: RoundRobinTournament): Standing[] => calculateStandings(tournament);
+
+/** Ties that need a manual decision; the direct comparison did not settle them. */
+export const getRoundRobinTies = (tournament: RoundRobinTournament): string[][] => rankParticipants(tournament).ties;

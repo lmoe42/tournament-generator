@@ -1,6 +1,7 @@
 import {
   ChristmasTournament,
   DoubleEliminationTournament,
+  GenericTournament,
   KnockoutTournament,
   Match,
   MatchResult,
@@ -80,6 +81,55 @@ export const completeMatch = (match: Match, result: MatchResult, options: Comple
   };
 };
 
+/** Fisher-Yates shuffle for a random seeding. */
+export const shuffleParticipants = (participants: string[], random: () => number = Math.random): string[] => {
+  const shuffled = [...participants];
+
+  for (let index = shuffled.length - 1; index > 0; index -= 1) {
+    const otherIndex = Math.floor(random() * (index + 1));
+    [shuffled[index], shuffled[otherIndex]] = [shuffled[otherIndex], shuffled[index]];
+  }
+
+  return shuffled;
+};
+
+export const validateScoring = ({ win, draw, loss, bye }: ScoringConfig): void => {
+  if ([win, draw, loss, bye].some((points) => !Number.isFinite(points) || points < 0)) {
+    throw new Error('Points must be zero or more.');
+  }
+
+  if (win <= loss || draw > win || draw < loss) {
+    throw new Error('A win must give more points than a loss, and a draw must lie between them.');
+  }
+};
+
+/** Removes all pairings and results. Participants and settings stay, so the tournament can be edited and restarted. */
+export const resetToDraft = <T extends GenericTournament>(tournament: T): T => {
+  const draft = {
+    ...tournament,
+    status: TournamentStatus.DRAFT,
+    rounds: [],
+    standings: [],
+    placements: [],
+    tieBreakOrder: undefined,
+  };
+
+  switch (draft.type) {
+    case TournamentTypes.KNOCKOUT:
+      return { ...draft, groups: {}, knockoutStarted: false };
+    case TournamentTypes.SWISS:
+      return { ...draft, generatedRounds: 0, byeParticipants: [] };
+    case TournamentTypes.DOUBLE_ELIMINATION:
+      return {
+        ...draft,
+        losses: Object.fromEntries(draft.participants.map((participant) => [participant, 0])),
+        eliminated: [],
+      };
+    default:
+      return draft;
+  }
+};
+
 /** Counts the entered results of `before` that are gone in `after`, e.g. because a correction changed the pairings. */
 export const countDiscardedResults = (before: { rounds: Round[] }, after: { rounds: Round[] }): number => {
   const getCompletedIds = (rounds: Round[]): string[] =>
@@ -100,6 +150,7 @@ const normalizeRoundRobin = (tournament: Partial<RoundRobinTournament> & { name:
   rounds: tournament.rounds ?? [],
   standings: tournament.standings ?? [],
   placements: tournament.placements ?? [],
+  tieBreakOrder: tournament.tieBreakOrder,
   settings: {
     doubleRound: tournament.settings?.doubleRound ?? false,
     scoring: tournament.settings?.scoring ?? defaultScoring,
@@ -114,6 +165,7 @@ const normalizeKnockout = (tournament: Partial<KnockoutTournament> & { name: str
   rounds: tournament.rounds ?? [],
   standings: tournament.standings ?? [],
   placements: tournament.placements ?? [],
+  tieBreakOrder: tournament.tieBreakOrder,
   settings: {
     useGroupStage: tournament.settings?.useGroupStage ?? false,
     groupCount: tournament.settings?.groupCount ?? 2,
@@ -133,6 +185,7 @@ const normalizeSwiss = (tournament: Partial<SwissTournament> & { name: string })
   rounds: tournament.rounds ?? [],
   standings: tournament.standings ?? [],
   placements: tournament.placements ?? [],
+  tieBreakOrder: tournament.tieBreakOrder,
   settings: {
     roundsCount:
       tournament.settings?.roundsCount ?? Math.max(1, Math.ceil(Math.log2(tournament.participants?.length ?? 2))),

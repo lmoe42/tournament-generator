@@ -1,4 +1,5 @@
-import { completeMatch, createByeMatch, defaultScoring } from 'logic/tournamentCore';
+import { rankStandings } from 'logic/tieBreak';
+import { completeMatch, createByeMatch, defaultScoring, validateScoring } from 'logic/tournamentCore';
 import {
   KnockoutTournament,
   Match,
@@ -299,53 +300,10 @@ const getHeadToHeadWinner = (matches: Match[], participantA: string, participant
   return match.winner;
 };
 
-const sortStandings = (standings: Standing[], matches: Match[]): Standing[] => {
-  const tiedGroups = standings.reduce<Record<string, number>>((groups, standing) => {
-    const key = `${standing.points}:${standing.scoreDiff}:${standing.scoreFor}`;
-    return {
-      ...groups,
-      [key]: (groups[key] ?? 0) + 1,
-    };
-  }, {});
-
-  return [...standings]
-    .sort((standingA, standingB) => {
-      if (standingA.points !== standingB.points) {
-        return standingB.points - standingA.points;
-      }
-
-      if (standingA.scoreDiff !== standingB.scoreDiff) {
-        return standingB.scoreDiff - standingA.scoreDiff;
-      }
-
-      if (standingA.scoreFor !== standingB.scoreFor) {
-        return standingB.scoreFor - standingA.scoreFor;
-      }
-
-      const tieKey = `${standingA.points}:${standingA.scoreDiff}:${standingA.scoreFor}`;
-      if (tiedGroups[tieKey] === 2) {
-        const headToHeadWinner = getHeadToHeadWinner(matches, standingA.participant, standingB.participant);
-
-        if (headToHeadWinner === standingA.participant) {
-          return -1;
-        }
-
-        if (headToHeadWinner === standingB.participant) {
-          return 1;
-        }
-      }
-
-      return standingA.participant.localeCompare(standingB.participant);
-    })
-    .map((standing, index) => ({ ...standing, place: index + 1 }));
-};
-
-const calculateStandings = (
-  participants: string[],
-  matches: Match[],
-  scoring: ScoringConfig,
-  groupId?: string,
-): Standing[] => {
+const rankGroup = (tournament: KnockoutTournament, groupId: string) => {
+  const participants = tournament.groups?.[groupId] ?? [];
+  const { scoring } = tournament.settings;
+  const matches = getAllMatches(tournament.rounds).filter((match) => match.groupId === groupId);
   const standingsByParticipant = participants.reduce<Record<string, Standing>>(
     (standings, participant) => ({
       ...standings,
@@ -355,13 +313,7 @@ const calculateStandings = (
   );
 
   for (const match of matches) {
-    if (
-      match.status !== MatchStatus.COMPLETED ||
-      !match.participantA ||
-      !match.participantB ||
-      !match.result ||
-      (groupId && match.groupId !== groupId)
-    ) {
+    if (match.status !== MatchStatus.COMPLETED || !match.participantA || !match.participantB || !match.result) {
       continue;
     }
 
@@ -400,23 +352,23 @@ const calculateStandings = (
     standingB.scoreDiff = standingB.scoreFor - standingB.scoreAgainst;
   }
 
-  return sortStandings(Object.values(standingsByParticipant), matches);
+  return rankStandings(Object.values(standingsByParticipant), {
+    compare: (standingA, standingB) =>
+      standingB.points - standingA.points ||
+      standingB.scoreDiff - standingA.scoreDiff ||
+      standingB.scoreFor - standingA.scoreFor,
+    resolveDirectly: (tied) => {
+      const winner = tied.length === 2 ? getHeadToHeadWinner(matches, tied[0], tied[1]) : undefined;
+      return winner ? [winner, ...tied.filter((participant) => participant !== winner)] : undefined;
+    },
+    tieBreakOrder: tournament.tieBreakOrder,
+  });
 };
 
-const calculateAllGroupStandings = (tournament: KnockoutTournament): Standing[] => {
-  if (!tournament.groups) {
-    return tournament.standings;
-  }
-
-  return Object.entries(tournament.groups).flatMap(([groupId, participants]) =>
-    calculateStandings(
-      participants,
-      getAllMatches(tournament.rounds).filter((match) => match.groupId === groupId),
-      tournament.settings.scoring,
-      groupId,
-    ),
-  );
-};
+const calculateAllGroupStandings = (tournament: KnockoutTournament): Standing[] =>
+  tournament.groups
+    ? Object.keys(tournament.groups).flatMap((groupId) => rankGroup(tournament, groupId).standings)
+    : tournament.standings;
 
 const getFinalMatch = (tournament: KnockoutTournament): Match | undefined =>
   tournament.rounds.find((round) => round.phase === 'knockout' && round.name === 'Finale')?.matches[0];
@@ -531,6 +483,7 @@ export const createKnockoutTournament = (input: CreateKnockoutTournamentInput): 
 
   if (useGroupStage) {
     ensureValidGroupSettings(participants.length, groupCount, qualifiersPerGroup);
+    validateScoring(input.scoring ?? defaultScoring);
   }
 
   return {
@@ -630,15 +583,12 @@ export const getKnockoutStandings = (tournament: KnockoutTournament, groupId?: s
     return tournament.settings.useGroupStage ? calculateAllGroupStandings(tournament) : tournament.standings;
   }
 
-  const participants = tournament.groups[groupId] ?? [];
-
-  return calculateStandings(
-    participants,
-    getAllMatches(tournament.rounds).filter((match) => match.groupId === groupId),
-    tournament.settings.scoring,
-    groupId,
-  );
+  return rankGroup(tournament, groupId).standings;
 };
+
+/** Ties within a group that need a manual decision. */
+export const getKnockoutTies = (tournament: KnockoutTournament, groupId: string): string[][] =>
+  rankGroup(tournament, groupId).ties;
 
 export const startKnockoutFromGroups = (tournament: KnockoutTournament): KnockoutTournament => {
   if (!tournament.settings.useGroupStage || !tournament.groups) {

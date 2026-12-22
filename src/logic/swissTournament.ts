@@ -8,7 +8,9 @@ import {
   TournamentStatus,
   TournamentTypes,
 } from 'types';
-import { completeMatch, createByeMatch, defaultScoring } from 'logic/tournamentCore';
+import { Pairing, pairByStandings } from 'logic/swissPairing';
+import { rankStandings } from 'logic/tieBreak';
+import { completeMatch, createByeMatch, defaultScoring, validateScoring } from 'logic/tournamentCore';
 
 type CreateSwissTournamentInput = {
   name: string;
@@ -16,8 +18,6 @@ type CreateSwissTournamentInput = {
   roundsCount?: number;
   scoring?: ScoringConfig;
 };
-
-type Pairing = [string, string];
 
 const SWISS_PHASE = 'swiss';
 
@@ -29,10 +29,40 @@ export const recommendSwissRounds = (participantsCount: number): number => {
   return Math.max(2, Math.ceil(Math.log2(participantsCount)));
 };
 
-export const createSwissTournament = (input: CreateSwissTournamentInput): SwissTournament => {
-  if (input.participants.length < 2) {
+/** Hints for the organizer; none of them prevents the tournament from starting. */
+export const getSwissWarnings = (participantsCount: number, roundsCount: number): string[] => {
+  if (participantsCount < 2) {
+    return [];
+  }
+
+  const warnings: string[] = [];
+  // With an odd number, one participant sits out per round, so a full schedule takes one round more.
+  const maxRoundsWithoutRepeats = participantsCount % 2 === 0 ? participantsCount - 1 : participantsCount;
+
+  if (participantsCount < 4) {
+    warnings.push('Für das Schweizer System werden mindestens 4 Teilnehmer empfohlen.');
+  }
+
+  if (roundsCount > maxRoundsWithoutRepeats) {
+    warnings.push(
+      `Bei ${participantsCount} Teilnehmern sind ab Runde ${
+        maxRoundsWithoutRepeats + 1
+      } wiederholte Paarungen unvermeidbar.`,
+    );
+  }
+
+  return warnings;
+};
+
+const ensureEnoughParticipants = (participants: string[]): void => {
+  if (participants.length < 2) {
     throw new Error('A Swiss tournament needs at least two participants.');
   }
+};
+
+export const createSwissTournament = (input: CreateSwissTournamentInput): SwissTournament => {
+  ensureEnoughParticipants(input.participants);
+  validateScoring(input.scoring ?? defaultScoring);
 
   const roundsCount =
     input.roundsCount === undefined ? recommendSwissRounds(input.participants.length) : input.roundsCount;
@@ -59,6 +89,8 @@ export const createSwissTournament = (input: CreateSwissTournamentInput): SwissT
 };
 
 export const startSwissTournament = (tournament: SwissTournament): SwissTournament => {
+  ensureEnoughParticipants(tournament.participants);
+
   if (tournament.rounds.length > 0) {
     return withStatus(withStandings({ ...tournament, status: TournamentStatus.RUNNING }));
   }
@@ -104,23 +136,41 @@ export const updateSwissMatchResult = (
   }
 
   const updatedMatch = completeMatch(matchToUpdate, { scoreA, scoreB }, { allowDraw: true });
+  const { result: previousResult } = matchToUpdate;
+
+  if (previousResult?.scoreA === scoreA && previousResult.scoreB === scoreB) {
+    return tournament;
+  }
+
+  // Later rounds were paired from the old standings, so they no longer fit once an earlier result changes.
   const updatedRounds = tournament.rounds
+    .filter((round) => round.roundNumber <= matchToUpdate.roundNumber)
     .map((round) => ({
       ...round,
       matches: round.matches.map((match) => (match.id === matchId ? updatedMatch : match)),
-    }))
-    .filter((round) => round.roundNumber <= matchToUpdate.roundNumber || !isOpenRound(round));
+    }));
 
   return withStatus(
     withStandings({
       ...tournament,
       rounds: updatedRounds,
       generatedRounds: updatedRounds.length,
+      byeParticipants: getByeParticipants(updatedRounds),
     }),
   );
 };
 
-export const getSwissStandings = (tournament: SwissTournament): Standing[] => {
+const getByeParticipants = (rounds: Round[]): string[] =>
+  rounds
+    .flatMap((round) => round.matches)
+    .flatMap((match) => (match.status === MatchStatus.BYE && match.participantA ? [match.participantA] : []));
+
+export const getSwissStandings = (tournament: SwissTournament): Standing[] => rankParticipants(tournament).standings;
+
+/** Ties that need a manual decision. */
+export const getSwissTies = (tournament: SwissTournament): string[][] => rankParticipants(tournament).ties;
+
+const rankParticipants = (tournament: SwissTournament) => {
   const standingsByParticipant = new Map<string, Standing>(
     tournament.participants.map((participant) => [
       participant,
@@ -185,9 +235,10 @@ export const getSwissStandings = (tournament: SwissTournament): Standing[] => {
     participantBStanding.buchholz = (participantBStanding.buchholz ?? 0) + participantAStanding.points;
   }
 
-  return Array.from(standingsByParticipant.values())
-    .sort(compareSwissStandings)
-    .map((standing, index) => ({ ...standing, place: index + 1 }));
+  return rankStandings(Array.from(standingsByParticipant.values()), {
+    compare: compareSwissStandings,
+    tieBreakOrder: tournament.tieBreakOrder,
+  });
 };
 
 export const isSwissComplete = (tournament: SwissTournament): boolean =>
@@ -201,19 +252,14 @@ export const isSwissComplete = (tournament: SwissTournament): boolean =>
 const appendRound = (tournament: SwissTournament): SwissTournament => {
   const roundNumber = tournament.generatedRounds + 1;
   const round = createSwissRound(tournament, roundNumber);
-  const byeParticipants = [
-    ...tournament.byeParticipants,
-    ...round.matches
-      .filter((match) => match.status === MatchStatus.BYE && match.participantA)
-      .map((match) => match.participantA as string),
-  ];
+  const rounds = [...tournament.rounds, round];
 
   return withStatus(
     withStandings({
       ...tournament,
-      rounds: [...tournament.rounds, round],
+      rounds,
       generatedRounds: roundNumber,
-      byeParticipants,
+      byeParticipants: getByeParticipants(rounds),
     }),
   );
 };
@@ -261,9 +307,11 @@ const getParticipantsForPairing = (
   }
 
   const standings = getSwissStandings(tournament);
+  // Read from the rounds, because older versions kept byes of discarded rounds in `byeParticipants`.
+  const previousByes = getByeParticipants(tournament.rounds);
   const byeParticipant =
-    [...standings].reverse().find((standing) => !tournament.byeParticipants.includes(standing.participant))
-      ?.participant ?? standings[standings.length - 1]?.participant;
+    [...standings].reverse().find((standing) => !previousByes.includes(standing.participant))?.participant ??
+    standings[standings.length - 1]?.participant;
 
   return {
     participants: standings
@@ -296,47 +344,10 @@ const createSwissPairings = (tournament: SwissTournament, participants: string[]
       .map(pairKey),
   );
 
-  return findBestPairings(participants, existingPairKeys).pairings;
+  return pairByStandings(participants, (participantA, participantB) =>
+    existingPairKeys.has(pairKeyFromParticipants(participantA, participantB)),
+  );
 };
-
-const findBestPairings = (
-  participants: string[],
-  existingPairKeys: Set<string>,
-): { pairings: Pairing[]; repeatedPairs: number; distance: number } => {
-  if (participants.length === 0) {
-    return { pairings: [], repeatedPairs: 0, distance: 0 };
-  }
-
-  const participantA = participants[0];
-  let best: { pairings: Pairing[]; repeatedPairs: number; distance: number } | undefined;
-
-  for (let index = 1; index < participants.length; index += 1) {
-    const participantB = participants[index];
-    const remainingParticipants = participants.filter(
-      (_, participantIndex) => participantIndex !== 0 && participantIndex !== index,
-    );
-    const child = findBestPairings(remainingParticipants, existingPairKeys);
-    const repeatedPairs =
-      child.repeatedPairs + (existingPairKeys.has(pairKeyFromParticipants(participantA, participantB)) ? 1 : 0);
-    const distance = child.distance + index;
-    const candidate = {
-      pairings: [[participantA, participantB] as Pairing, ...child.pairings],
-      repeatedPairs,
-      distance,
-    };
-
-    if (!best || comparePairingCandidates(candidate, best) < 0) {
-      best = candidate;
-    }
-  }
-
-  return best ?? { pairings: [], repeatedPairs: 0, distance: 0 };
-};
-
-const comparePairingCandidates = (
-  candidateA: { repeatedPairs: number; distance: number },
-  candidateB: { repeatedPairs: number; distance: number },
-): number => candidateA.repeatedPairs - candidateB.repeatedPairs || candidateA.distance - candidateB.distance;
 
 const createOpenMatch = (
   id: string,
@@ -384,8 +395,7 @@ const compareSwissStandings = (standingA: Standing, standingB: Standing): number
   standingB.points - standingA.points ||
   (standingB.buchholz ?? 0) - (standingA.buchholz ?? 0) ||
   standingB.scoreDiff - standingA.scoreDiff ||
-  standingB.scoreFor - standingA.scoreFor ||
-  standingA.participant.localeCompare(standingB.participant);
+  standingB.scoreFor - standingA.scoreFor;
 
 const withStandings = (tournament: SwissTournament): SwissTournament => ({
   ...tournament,
@@ -405,9 +415,6 @@ const isRoundComplete = (round: Round): boolean =>
   round.matches
     .filter((match) => match.status !== MatchStatus.BYE)
     .every((match) => match.status === MatchStatus.COMPLETED);
-
-const isOpenRound = (round: Round): boolean =>
-  round.matches.filter((match) => match.status !== MatchStatus.BYE).every((match) => match.status === MatchStatus.OPEN);
 
 const pairKey = (match: Match): string => pairKeyFromParticipants(match.participantA ?? '', match.participantB ?? '');
 
