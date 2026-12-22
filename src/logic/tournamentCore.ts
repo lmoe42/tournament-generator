@@ -5,6 +5,7 @@ import {
   Match,
   MatchResult,
   MatchStatus,
+  Round,
   RoundRobinTournament,
   ScoringConfig,
   SwissTournament,
@@ -77,6 +78,18 @@ export const completeMatch = (match: Match, result: MatchResult, options: Comple
     loser: participantAWon ? match.participantB : match.participantA,
     status: MatchStatus.COMPLETED,
   };
+};
+
+/** Counts the entered results of `before` that are gone in `after`, e.g. because a correction changed the pairings. */
+export const countDiscardedResults = (before: { rounds: Round[] }, after: { rounds: Round[] }): number => {
+  const getCompletedIds = (rounds: Round[]): string[] =>
+    rounds
+      .flatMap((round) => round.matches)
+      .filter((match) => match.status === MatchStatus.COMPLETED && match.result !== undefined)
+      .map((match) => match.id);
+  const remainingIds = new Set(getCompletedIds(after.rounds));
+
+  return getCompletedIds(before.rounds).filter((id) => !remainingIds.has(id)).length;
 };
 
 const normalizeRoundRobin = (tournament: Partial<RoundRobinTournament> & { name: string }): RoundRobinTournament => ({

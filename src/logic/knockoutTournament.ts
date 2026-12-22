@@ -3,6 +3,7 @@ import {
   KnockoutTournament,
   Match,
   MatchStatus,
+  Placement,
   Round,
   ScoringConfig,
   Standing,
@@ -84,21 +85,13 @@ const ensureValidParticipants = (participants: string[]): string[] => {
 
 const getMatchId = (roundNumber: number, matchNumber: number): string => `knockout-r${roundNumber}-m${matchNumber}`;
 
-const assignParticipantToMatch = (match: Match, slot: 'A' | 'B', participant: string): Match => ({
-  ...match,
-  participantA: slot === 'A' ? participant : match.participantA,
-  participantB: slot === 'B' ? participant : match.participantB,
-  result: undefined,
-  winner: undefined,
-  loser: undefined,
-  status: match.status === MatchStatus.BYE ? MatchStatus.OPEN : match.status,
-});
-
 const buildKnockoutRounds = (participants: string[], thirdPlaceMatch: boolean): KnockoutBuildResult => {
   const bracketSize = nextPowerOfTwo(participants.length);
   const roundsCount = Math.log2(bracketSize);
   const rounds: Round[] = [];
   const byeCount = bracketSize - participants.length;
+  // Below four participants there are no two semi-final losers who could play for third place.
+  const hasThirdPlaceMatch = thirdPlaceMatch && participants.length >= 4;
   let participantIndex = 0;
 
   for (let roundIndex = 0; roundIndex < roundsCount; roundIndex += 1) {
@@ -126,7 +119,7 @@ const buildKnockoutRounds = (participants: string[], thirdPlaceMatch: boolean): 
         baseMatch.targetSlot = matchIndex % 2 === 0 ? 'A' : 'B';
       }
 
-      if (thirdPlaceMatch && isSemiFinal) {
+      if (hasThirdPlaceMatch && isSemiFinal) {
         baseMatch.loserTargetMatchId = 'third-place-match';
         baseMatch.loserTargetSlot = matchIndex % 2 === 0 ? 'A' : 'B';
       }
@@ -166,7 +159,7 @@ const buildKnockoutRounds = (participants: string[], thirdPlaceMatch: boolean): 
     });
   }
 
-  if (thirdPlaceMatch) {
+  if (hasThirdPlaceMatch) {
     rounds.push({
       id: 'third-place-round',
       name: 'Spiel um Platz 3',
@@ -185,50 +178,61 @@ const buildKnockoutRounds = (participants: string[], thirdPlaceMatch: boolean): 
   }
 
   return {
-    rounds: propagateByes(rounds),
+    rounds: propagateParticipants(rounds),
     standings: participants.map(createEmptyStanding),
   };
 };
 
 const getAllMatches = (rounds: Round[]): Match[] => rounds.flatMap((round) => round.matches);
 
-const updateMatchInRounds = (rounds: Round[], nextMatch: Match): Round[] =>
-  rounds.map((round) => ({
-    ...round,
-    matches: round.matches.map((match) => (match.id === nextMatch.id ? nextMatch : match)),
-  }));
+const isKnockoutPhase = (round: Round): boolean => round.phase === 'knockout' || round.phase === 'third-place';
 
-const setParticipantInTarget = (
-  rounds: Round[],
-  targetMatchId: string | undefined,
-  targetSlot: 'A' | 'B' | undefined,
-  participant: string | undefined,
-): Round[] => {
-  if (!targetMatchId || !targetSlot || !participant) {
-    return rounds;
-  }
+/**
+ * Fills every match after the first knockout round from the results before it. A result only survives while its match
+ * still has the same participants, so a correction reopens exactly the matches that depend on it.
+ */
+const propagateParticipants = (rounds: Round[]): Round[] => {
+  const slotsById = new Map<string, { A?: string; B?: string }>();
 
-  return rounds.map((round) => ({
-    ...round,
-    matches: round.matches.map((match) => {
-      if (match.id !== targetMatchId) {
-        return match;
-      }
+  const setSlot = (matchId: string | undefined, slot: 'A' | 'B' | undefined, participant: string | undefined) => {
+    if (matchId && slot) {
+      slotsById.set(matchId, { ...slotsById.get(matchId), [slot]: participant });
+    }
+  };
 
-      return assignParticipantToMatch(match, targetSlot, participant);
-    }),
-  }));
-};
+  // The third place round is stored after the final, so its slots are complete when it is reached.
+  return rounds.map((round) => {
+    if (!isKnockoutPhase(round)) {
+      return round;
+    }
 
-const propagateByes = (rounds: Round[]): Round[] => {
-  let nextRounds = rounds;
-  const byeMatches = getAllMatches(rounds).filter((match) => match.status === MatchStatus.BYE);
+    const matches = round.matches.map((match) => {
+      const slots = slotsById.get(match.id);
+      const isUnchanged =
+        !slots ||
+        (match.participantA === slots.A &&
+          match.participantB === slots.B &&
+          (match.status !== MatchStatus.COMPLETED || match.result !== undefined));
+      const nextMatch: Match = isUnchanged
+        ? match
+        : {
+            ...match,
+            participantA: slots.A,
+            participantB: slots.B,
+            result: undefined,
+            winner: undefined,
+            loser: undefined,
+            status: MatchStatus.OPEN,
+          };
 
-  for (const match of byeMatches) {
-    nextRounds = setParticipantInTarget(nextRounds, match.targetMatchId, match.targetSlot, match.winner);
-  }
+      setSlot(nextMatch.targetMatchId, nextMatch.targetSlot, nextMatch.winner);
+      setSlot(nextMatch.loserTargetMatchId, nextMatch.loserTargetSlot, nextMatch.loser);
 
-  return nextRounds;
+      return nextMatch;
+    });
+
+    return { ...round, matches };
+  });
 };
 
 const buildGroups = (participants: string[], groupCount: number): Record<string, string[]> => {
@@ -420,37 +424,55 @@ const getFinalMatch = (tournament: KnockoutTournament): Match | undefined =>
 const getThirdPlaceMatch = (tournament: KnockoutTournament): Match | undefined =>
   tournament.rounds.find((round) => round.phase === 'third-place')?.matches[0];
 
-const refreshPlacements = (tournament: KnockoutTournament): KnockoutTournament => {
-  const final = getFinalMatch(tournament);
+const getFirstKnockoutRoundParticipants = (tournament: KnockoutTournament): string[] =>
+  (tournament.rounds.find((round) => round.phase === 'knockout')?.matches ?? [])
+    .flatMap((match) => [match.participantA, match.participantB])
+    .filter((participant): participant is string => participant !== undefined);
+
+/** Participants eliminated in the same round (or with the same group rank) share a place. */
+const calculatePlacements = (tournament: KnockoutTournament): Placement[] => {
   const thirdPlace = getThirdPlaceMatch(tournament);
+  const placements: Placement[] = [];
+  const knockoutRounds = tournament.rounds.filter((round) => round.phase === 'knockout').reverse();
 
-  if (final?.status !== MatchStatus.COMPLETED || !final.winner || !final.loser) {
-    return tournament;
-  }
+  for (const round of knockoutRounds) {
+    const losers = round.matches.flatMap((match) => (match.loser ? [match.loser] : []));
 
-  const placements = [
-    { participant: final.winner, place: 1 },
-    { participant: final.loser, place: 2 },
-  ];
-
-  if (tournament.settings.thirdPlaceMatch) {
-    if (thirdPlace?.status !== MatchStatus.COMPLETED || !thirdPlace.winner || !thirdPlace.loser) {
-      return {
-        ...tournament,
-        placements,
-        status: TournamentStatus.RUNNING,
-      };
+    if (round.matches.length === 1) {
+      const { winner } = round.matches[0];
+      placements.push(...(winner ? [{ participant: winner, place: 1 }] : []));
     }
 
-    placements.push({ participant: thirdPlace.winner, place: 3 }, { participant: thirdPlace.loser, place: 4 });
+    if (round.matches.length === 2 && thirdPlace?.winner && thirdPlace.loser) {
+      placements.push({ participant: thirdPlace.winner, place: 3 }, { participant: thirdPlace.loser, place: 4 });
+    } else {
+      placements.push(...losers.map((participant) => ({ participant, place: round.matches.length + 1 })));
+    }
   }
 
-  return {
-    ...tournament,
-    placements,
-    status: TournamentStatus.COMPLETED,
-  };
+  if (tournament.settings.useGroupStage) {
+    const groupRankings = Object.keys(tournament.groups ?? {}).map((groupId) =>
+      getKnockoutStandings(tournament, groupId).map((standing) => standing.participant),
+    );
+    const largestGroup = Math.max(0, ...groupRankings.map((ranking) => ranking.length));
+
+    for (let rank = tournament.settings.qualifiersPerGroup; rank < largestGroup; rank += 1) {
+      const place = placements.length + 1;
+      groupRankings.forEach((ranking) => {
+        if (ranking[rank]) {
+          placements.push({ participant: ranking[rank], place });
+        }
+      });
+    }
+  }
+
+  return placements;
 };
+
+const refreshPlacements = (tournament: KnockoutTournament): KnockoutTournament =>
+  isKnockoutComplete(tournament)
+    ? { ...tournament, placements: calculatePlacements(tournament), status: TournamentStatus.COMPLETED }
+    : { ...tournament, placements: [], status: TournamentStatus.RUNNING };
 
 const areGroupMatchesComplete = (tournament: KnockoutTournament): boolean =>
   tournament.rounds
@@ -458,22 +480,57 @@ const areGroupMatchesComplete = (tournament: KnockoutTournament): boolean =>
     .filter((match) => match.phase === 'group')
     .every((match) => match.status === MatchStatus.COMPLETED);
 
+const ensureValidGroupSettings = (participantsCount: number, groupCount: number, qualifiersPerGroup: number): void => {
+  if (groupCount < 2) {
+    throw new Error('A group stage needs at least 2 groups.');
+  }
+
+  if (participantsCount < groupCount * 2) {
+    throw new Error('A group stage needs at least 2 participants per group.');
+  }
+
+  if (qualifiersPerGroup < 1) {
+    throw new Error('At least one participant per group must qualify.');
+  }
+
+  const smallestGroup = Math.floor(participantsCount / groupCount);
+
+  if (qualifiersPerGroup > smallestGroup) {
+    throw new Error(`At most ${smallestGroup} participants per group can qualify, because that is the smallest group.`);
+  }
+};
+
+const getQualifiers = (tournament: KnockoutTournament): string[] =>
+  Object.keys(tournament.groups ?? {}).flatMap((groupId) =>
+    getKnockoutStandings(tournament, groupId)
+      .slice(0, tournament.settings.qualifiersPerGroup)
+      .map((standing) => standing.participant),
+  );
+
+/** Drops the knockout stage when a group correction changes who qualified or how the qualifiers are seeded. */
+const dropOutdatedKnockoutStage = (tournament: KnockoutTournament): KnockoutTournament => {
+  if (!tournament.knockoutStarted) {
+    return tournament;
+  }
+
+  const seeded = getFirstKnockoutRoundParticipants(tournament);
+  const qualifiers = getQualifiers(tournament);
+  const isUnchanged =
+    seeded.length === qualifiers.length && seeded.every((participant, index) => participant === qualifiers[index]);
+
+  return isUnchanged
+    ? tournament
+    : { ...tournament, rounds: tournament.rounds.filter((round) => round.phase === 'group'), knockoutStarted: false };
+};
+
 export const createKnockoutTournament = (input: CreateKnockoutTournamentInput): KnockoutTournament => {
   const participants = ensureValidParticipants(input.participants);
   const useGroupStage = input.useGroupStage ?? false;
   const groupCount = input.groupCount ?? 2;
   const qualifiersPerGroup = input.qualifiersPerGroup ?? 1;
 
-  if (useGroupStage && groupCount < 2) {
-    throw new Error('A group stage needs at least 2 groups.');
-  }
-
-  if (useGroupStage && participants.length < groupCount * 2) {
-    throw new Error('A group stage needs at least 2 participants per group.');
-  }
-
-  if (qualifiersPerGroup < 1) {
-    throw new Error('At least one participant per group must qualify.');
+  if (useGroupStage) {
+    ensureValidGroupSettings(participants.length, groupCount, qualifiersPerGroup);
   }
 
   return {
@@ -497,7 +554,15 @@ export const createKnockoutTournament = (input: CreateKnockoutTournamentInput): 
 };
 
 export const startKnockoutTournament = (tournament: KnockoutTournament): KnockoutTournament => {
+  ensureValidParticipants(tournament.participants);
+
   if (tournament.settings.useGroupStage) {
+    ensureValidGroupSettings(
+      tournament.participants.length,
+      tournament.settings.groupCount,
+      tournament.settings.qualifiersPerGroup,
+    );
+
     const groups = buildGroups(tournament.participants, tournament.settings.groupCount);
 
     return {
@@ -534,36 +599,30 @@ export const updateKnockoutMatchResult = (
   }
 
   const completedMatch = completeMatch(match, { scoreA, scoreB }, { allowDraw: match.phase === 'group' });
-  let rounds = updateMatchInRounds(tournament.rounds, completedMatch);
+  const rounds = tournament.rounds.map((round) => ({
+    ...round,
+    matches: round.matches.map((candidate) => (candidate.id === matchId ? completedMatch : candidate)),
+  }));
 
-  if (completedMatch.phase === 'knockout') {
-    rounds = setParticipantInTarget(
-      rounds,
-      completedMatch.targetMatchId,
-      completedMatch.targetSlot,
-      completedMatch.winner,
-    );
-    rounds = setParticipantInTarget(
-      rounds,
-      completedMatch.loserTargetMatchId,
-      completedMatch.loserTargetSlot,
-      completedMatch.loser,
-    );
+  if (completedMatch.phase !== 'group') {
+    return refreshPlacements({ ...tournament, rounds: propagateParticipants(rounds) });
   }
 
-  let nextTournament: KnockoutTournament = {
-    ...tournament,
-    rounds,
-  };
+  const nextTournament = dropOutdatedKnockoutStage({ ...tournament, rounds });
 
-  if (completedMatch.phase === 'group') {
-    nextTournament = {
-      ...nextTournament,
-      standings: calculateAllGroupStandings(nextTournament),
-    };
+  return refreshPlacements({ ...nextTournament, standings: calculateAllGroupStandings(nextTournament) });
+};
+
+/** Older versions could store a third place match nobody can reach and outdated matches after corrections. */
+export const repairKnockoutTournament = (tournament: KnockoutTournament): KnockoutTournament => {
+  if (tournament.status !== TournamentStatus.RUNNING) {
+    return tournament;
   }
 
-  return refreshPlacements(nextTournament);
+  const participantsCount = getFirstKnockoutRoundParticipants(tournament).length;
+  const rounds = tournament.rounds.filter((round) => round.phase !== 'third-place' || participantsCount >= 4);
+
+  return refreshPlacements({ ...tournament, rounds: propagateParticipants(rounds) });
 };
 
 export const getKnockoutStandings = (tournament: KnockoutTournament, groupId?: string): Standing[] => {
@@ -590,11 +649,7 @@ export const startKnockoutFromGroups = (tournament: KnockoutTournament): Knockou
     throw new Error('All group matches must be completed before starting the knockout stage.');
   }
 
-  const qualifiers = Object.keys(tournament.groups).flatMap((groupId) =>
-    getKnockoutStandings(tournament, groupId)
-      .slice(0, tournament.settings.qualifiersPerGroup)
-      .map((standing) => standing.participant),
-  );
+  const qualifiers = getQualifiers(tournament);
   const knockout = buildKnockoutRounds(qualifiers, tournament.settings.thirdPlaceMatch);
   const groupRounds = tournament.rounds.filter((round) => round.phase === 'group');
 
@@ -608,15 +663,10 @@ export const startKnockoutFromGroups = (tournament: KnockoutTournament): Knockou
 };
 
 export const isKnockoutComplete = (tournament: KnockoutTournament): boolean => {
-  const final = getFinalMatch(tournament);
+  const thirdPlace = getThirdPlaceMatch(tournament);
 
-  if (final?.status !== MatchStatus.COMPLETED) {
-    return false;
-  }
-
-  if (!tournament.settings.thirdPlaceMatch) {
-    return true;
-  }
-
-  return getThirdPlaceMatch(tournament)?.status === MatchStatus.COMPLETED;
+  return (
+    getFinalMatch(tournament)?.status === MatchStatus.COMPLETED &&
+    (!thirdPlace || thirdPlace.status === MatchStatus.COMPLETED)
+  );
 };
