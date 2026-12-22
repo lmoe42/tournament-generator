@@ -1,26 +1,28 @@
 import { Box, Button, Paper, Stack, Typography } from '@mui/material';
-import React, { useState } from 'react';
+import React from 'react';
 
 import AccountTreeIcon from '@mui/icons-material/AccountTree';
+import Bracket from 'components/tournaments/Bracket';
+import GenericTournamentPage from 'components/tournaments/GenericTournamentPage';
 import MatchRounds from 'components/tournaments/MatchRounds';
-import ParticipantsModal from 'components/tournaments/ParticipantsModal';
+import PlacementList from 'components/tournaments/PlacementList';
 import StandingsTable from 'components/tournaments/StandingsTable';
-import TournamentPageShell from 'components/tournaments/TournamentPageShell';
-import { saveTournament } from 'logic/persistence';
+import TieBreakPanel from 'components/tournaments/TieBreakPanel';
+import useGenericTournament from 'components/tournaments/useGenericTournament';
 import {
   getKnockoutStandings,
+  getKnockoutTies,
+  repairKnockoutTournament,
   startKnockoutFromGroups,
   startKnockoutTournament,
   updateKnockoutMatchResult,
 } from 'logic/knockoutTournament';
+import { applyTieBreakOrder } from 'logic/tieBreak';
 import { KnockoutTournament, MatchStatus, TournamentStatus } from 'types';
 
 interface TournamentKnockoutProps {
   initialTournament: KnockoutTournament;
 }
-
-const normalizeParticipants = (participants: string[]): string[] =>
-  Array.from(new Set(participants.map((participant) => participant.trim()).filter(Boolean)));
 
 const areGroupMatchesComplete = (tournament: KnockoutTournament): boolean => {
   const groupMatches = tournament.rounds.flatMap((round) => round.matches).filter((match) => match.phase === 'group');
@@ -29,56 +31,16 @@ const areGroupMatchesComplete = (tournament: KnockoutTournament): boolean => {
 };
 
 const TournamentKnockout: React.FC<TournamentKnockoutProps> = ({ initialTournament }) => {
-  const [tournament, setTournament] = useState(initialTournament);
-  const [participantsModalOpen, setParticipantsModalOpen] = useState(false);
-  const [error, setError] = useState('');
-
-  const updateTournament = (nextTournament: KnockoutTournament) => {
-    setTournament(nextTournament);
-    saveTournament(nextTournament);
-  };
-
-  const handleParticipantsUpdate = (participants: string[]) => {
-    updateTournament({
-      ...tournament,
-      participants: normalizeParticipants(participants),
-      groups: {},
-      standings: [],
-    });
-    setParticipantsModalOpen(false);
-  };
-
-  const handleStart = () => {
-    try {
-      setError('');
-      updateTournament(startKnockoutTournament(tournament));
-    } catch (startError) {
-      setError(startError instanceof Error ? startError.message : 'Turnier konnte nicht gestartet werden.');
-    }
-  };
-
-  const handleStartKnockout = () => {
-    try {
-      setError('');
-      updateTournament(startKnockoutFromGroups(tournament));
-    } catch (startError) {
-      setError(startError instanceof Error ? startError.message : 'KO-Phase konnte nicht gestartet werden.');
-    }
-  };
-
-  const handleSubmit = (matchId: string, scoreA: number, scoreB: number) => {
-    try {
-      setError('');
-      updateTournament(updateKnockoutMatchResult(tournament, matchId, scoreA, scoreB));
-    } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : 'Ergebnis konnte nicht gespeichert werden.');
-    }
-  };
+  const controller = useGenericTournament({
+    initialTournament,
+    repair: repairKnockoutTournament,
+    updateResult: updateKnockoutMatchResult,
+  });
+  const { submitResult, tournament } = controller;
 
   const groupRounds = tournament.rounds.filter((round) => round.phase === 'group');
-  const knockoutRounds = tournament.rounds.filter(
-    (round) => round.phase === 'knockout' || round.phase === 'third-place',
-  );
+  const knockoutRounds = tournament.rounds.filter((round) => round.phase === 'knockout');
+  const thirdPlaceRounds = tournament.rounds.filter((round) => round.phase === 'third-place');
   const canStartKnockout =
     tournament.settings.useGroupStage &&
     tournament.status === TournamentStatus.RUNNING &&
@@ -86,64 +48,59 @@ const TournamentKnockout: React.FC<TournamentKnockoutProps> = ({ initialTourname
     areGroupMatchesComplete(tournament);
 
   return (
-    <TournamentPageShell
+    <GenericTournamentPage
       actions={
         canStartKnockout ? (
-          <Button variant="contained" startIcon={<AccountTreeIcon />} onClick={handleStartKnockout}>
+          <Button
+            variant="contained"
+            startIcon={<AccountTreeIcon />}
+            onClick={() => controller.run(startKnockoutFromGroups, 'KO-Phase konnte nicht gestartet werden.')}
+          >
             KO-Phase starten
           </Button>
         ) : undefined
       }
-      error={error}
-      name={tournament.name}
-      onManageParticipants={
-        tournament.status === TournamentStatus.DRAFT ? () => setParticipantsModalOpen(true) : undefined
-      }
-      onStart={handleStart}
-      participantsCount={tournament.participants.length}
-      status={tournament.status}
-      type={tournament.type}
+      controller={controller}
+      start={startKnockoutTournament}
     >
-      <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', xl: 'minmax(0, 1fr) 420px' } }}>
-        <Stack spacing={2}>
+      <Box
+        sx={{
+          display: 'grid',
+          gap: 2,
+          gridTemplateColumns: { xs: 'minmax(0, 1fr)', xl: 'minmax(0, 1fr) 420px' },
+        }}
+      >
+        <Stack key={controller.revision} spacing={2} sx={{ minWidth: 0 }}>
           {groupRounds.length > 0 && (
             <>
               <Typography variant="h6">Gruppenphase</Typography>
-              <MatchRounds rounds={groupRounds} onSubmit={handleSubmit} />
+              <MatchRounds rounds={groupRounds} onSubmit={submitResult} />
             </>
           )}
           <Typography variant="h6">KO-Baum</Typography>
-          <MatchRounds rounds={knockoutRounds} onSubmit={handleSubmit} />
+          <Bracket label="KO-Baum" rounds={knockoutRounds} onSubmit={submitResult} />
+          {thirdPlaceRounds.length > 0 && <MatchRounds rounds={thirdPlaceRounds} onSubmit={submitResult} />}
         </Stack>
 
         <Stack spacing={2}>
-          {tournament.groups && Object.keys(tournament.groups).length > 0 ? (
-            Object.entries(tournament.groups).map(([groupId], index) => (
-              <Paper key={groupId} variant="outlined" sx={{ p: 2 }}>
-                <Typography variant="h6" sx={{ mb: 1 }}>
-                  Gruppe {index + 1}
-                </Typography>
-                <StandingsTable standings={getKnockoutStandings(tournament, groupId)} />
-              </Paper>
-            ))
-          ) : (
-            <Paper variant="outlined" sx={{ p: 2 }}>
+          <PlacementList placements={tournament.placements ?? []} />
+          {Object.keys(tournament.groups ?? {}).map((groupId, index) => (
+            <Paper key={groupId} variant="outlined" sx={{ p: 2 }}>
               <Typography variant="h6" sx={{ mb: 1 }}>
-                Platzierungen
+                Gruppe {index + 1}
               </Typography>
-              <StandingsTable standings={getKnockoutStandings(tournament)} />
+              {canStartKnockout && (
+                <TieBreakPanel
+                  ties={getKnockoutTies(tournament, groupId)}
+                  onDecide={(order) => controller.update(applyTieBreakOrder(tournament, order))}
+                />
+              )}
+              <StandingsTable standings={getKnockoutStandings(tournament, groupId)} />
             </Paper>
-          )}
+          ))}
         </Stack>
       </Box>
-
-      <ParticipantsModal
-        open={participantsModalOpen}
-        onClose={() => setParticipantsModalOpen(false)}
-        onUpdate={handleParticipantsUpdate}
-        tournament={tournament}
-      />
-    </TournamentPageShell>
+    </GenericTournamentPage>
   );
 };
 

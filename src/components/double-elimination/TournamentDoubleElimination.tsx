@@ -1,89 +1,51 @@
 import { Box, Paper, Stack, Typography } from '@mui/material';
-import React, { useState } from 'react';
+import React from 'react';
 
+import Bracket from 'components/tournaments/Bracket';
+import GenericTournamentPage from 'components/tournaments/GenericTournamentPage';
 import MatchRounds from 'components/tournaments/MatchRounds';
-import ParticipantsModal from 'components/tournaments/ParticipantsModal';
 import StandingsTable from 'components/tournaments/StandingsTable';
-import TournamentPageShell from 'components/tournaments/TournamentPageShell';
-import { saveTournament } from 'logic/persistence';
+import useGenericTournament from 'components/tournaments/useGenericTournament';
 import {
   getDoubleEliminationStandings,
+  repairDoubleEliminationTournament,
   startDoubleEliminationTournament,
   updateDoubleEliminationMatchResult,
 } from 'logic/doubleEliminationTournament';
-import { DoubleEliminationTournament, TournamentStatus } from 'types';
+import { DoubleEliminationTournament } from 'types';
 
 interface TournamentDoubleEliminationProps {
   initialTournament: DoubleEliminationTournament;
 }
 
-const normalizeParticipants = (participants: string[]): string[] =>
-  Array.from(new Set(participants.map((participant) => participant.trim()).filter(Boolean)));
-
 const TournamentDoubleElimination: React.FC<TournamentDoubleEliminationProps> = ({ initialTournament }) => {
-  const [tournament, setTournament] = useState(initialTournament);
-  const [participantsModalOpen, setParticipantsModalOpen] = useState(false);
-  const [error, setError] = useState('');
-
-  const updateTournament = (nextTournament: DoubleEliminationTournament) => {
-    setTournament(nextTournament);
-    saveTournament(nextTournament);
-  };
-
-  const handleParticipantsUpdate = (participants: string[]) => {
-    const updatedParticipants = normalizeParticipants(participants);
-    updateTournament({
-      ...tournament,
-      participants: updatedParticipants,
-      losses: Object.fromEntries(updatedParticipants.map((participant) => [participant, 0])),
-      eliminated: [],
-      standings: [],
-    });
-    setParticipantsModalOpen(false);
-  };
-
-  const handleStart = () => {
-    try {
-      setError('');
-      updateTournament(startDoubleEliminationTournament(tournament));
-    } catch (startError) {
-      setError(startError instanceof Error ? startError.message : 'Turnier konnte nicht gestartet werden.');
-    }
-  };
-
-  const handleSubmit = (matchId: string, scoreA: number, scoreB: number) => {
-    try {
-      setError('');
-      updateTournament(updateDoubleEliminationMatchResult(tournament, matchId, scoreA, scoreB));
-    } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : 'Ergebnis konnte nicht gespeichert werden.');
-    }
-  };
+  const controller = useGenericTournament({
+    initialTournament,
+    repair: repairDoubleEliminationTournament,
+    updateResult: updateDoubleEliminationMatchResult,
+  });
+  const { submitResult, tournament } = controller;
 
   const winnerRounds = tournament.rounds.filter((round) => round.phase === 'winner-bracket');
   const loserRounds = tournament.rounds.filter((round) => round.phase === 'loser-bracket');
   const grandFinalRounds = tournament.rounds.filter((round) => round.phase === 'grand-final');
 
   return (
-    <TournamentPageShell
-      error={error}
-      name={tournament.name}
-      onManageParticipants={
-        tournament.status === TournamentStatus.DRAFT ? () => setParticipantsModalOpen(true) : undefined
-      }
-      onStart={handleStart}
-      participantsCount={tournament.participants.length}
-      status={tournament.status}
-      type={tournament.type}
-    >
-      <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', xl: 'minmax(0, 1fr) 420px' } }}>
-        <Stack spacing={2}>
+    <GenericTournamentPage controller={controller} start={startDoubleEliminationTournament}>
+      <Box
+        sx={{
+          display: 'grid',
+          gap: 2,
+          gridTemplateColumns: { xs: 'minmax(0, 1fr)', xl: 'minmax(0, 1fr) 420px' },
+        }}
+      >
+        <Stack key={controller.revision} spacing={2} sx={{ minWidth: 0 }}>
           <Typography variant="h6">Winner Bracket</Typography>
-          <MatchRounds rounds={winnerRounds} onSubmit={handleSubmit} />
+          <Bracket label="Winner Bracket" rounds={winnerRounds} onSubmit={submitResult} />
           <Typography variant="h6">Loser Bracket</Typography>
-          <MatchRounds rounds={loserRounds} onSubmit={handleSubmit} />
+          <Bracket label="Loser Bracket" rounds={loserRounds} onSubmit={submitResult} variant="loser" />
           <Typography variant="h6">Grand Final</Typography>
-          <MatchRounds rounds={grandFinalRounds} onSubmit={handleSubmit} />
+          <MatchRounds rounds={grandFinalRounds} onSubmit={submitResult} />
         </Stack>
 
         <Stack spacing={2}>
@@ -109,14 +71,7 @@ const TournamentDoubleElimination: React.FC<TournamentDoubleEliminationProps> = 
           </Paper>
         </Stack>
       </Box>
-
-      <ParticipantsModal
-        open={participantsModalOpen}
-        onClose={() => setParticipantsModalOpen(false)}
-        onUpdate={handleParticipantsUpdate}
-        tournament={tournament}
-      />
-    </TournamentPageShell>
+    </GenericTournamentPage>
   );
 };
 

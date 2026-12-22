@@ -65,14 +65,12 @@ const TrophyCeremony = () => {
       : [...tournament.standings]
           .sort((a, b) => (a.place ?? Number.MAX_SAFE_INTEGER) - (b.place ?? Number.MAX_SAFE_INTEGER))
           .map((standing, index) => ({ participant: standing.participant, place: standing.place ?? index + 1 }));
-  // In the christmas tournament a whole team shares a place, so the podium shows every player of a place.
-  // Other types keep showing a single name per place.
-  const sharesPlaces = tournament.type === TournamentTypes.CHRISTMAS;
+  // Teams of the christmas tournament and knockout losers of the same round share a place.
   const podium = [1, 2, 3].map((place) => {
     const onPlace = placements
       .filter((placement) => placement.place === place)
       .map((placement) => placement.participant);
-    return onPlace.length === 0 ? '-' : sharesPlaces ? onPlace.join(', ') : onPlace[0];
+    return onPlace.length === 0 ? '-' : onPlace.join(', ');
   });
 
   return (
