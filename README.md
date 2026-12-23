@@ -10,7 +10,7 @@ kein Backend und keine Benutzerkonten.
 | ----------------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
 | Strongman         | Events (Gewicht, Wiederholungen, Zeit, eigene) mit Punkten je Platzierung                   | Events werden auf der Turnierseite angelegt                |
 | Rundenturnier     | Jeder gegen jeden, Tabelle nach Punkten                                                     | Hin- und Rückrunde                                         |
-| KO-Turnier        | Ausscheidungsrunden bis zum Finale, Freilose bei Bedarf                                     | Gruppenphase, Gruppenzahl, Qualifikanten, Spiel um Platz 3 |
+| KO-Turnier        | Ausscheidungsrunden bis zum Finale; nach Gruppenphase Kreuzpaarungen, Freilose bei Bedarf   | Gruppenphase, Gruppenzahl, Qualifikanten, Spiel um Platz 3 |
 | Schweizer System  | Feste Rundenzahl, Paarung nach aktuellem Stand, Buchholz-Wertung                            | Rundenzahl (Vorschlag nach Teilnehmerzahl)                 |
 | Doppel-KO-System  | Winner und Loser Bracket, Ausscheiden nach zwei Niederlagen                                 | Bracket-Reset-Finale                                       |
 | Weihnachtsturnier | Zwei Töpfe (A/B), drei Vorrunden mit gelosten Teams, danach KO-Phase mit neu gelosten Teams | Spiel um Platz 3; Töpfe und KO-Größe auf der Turnierseite  |

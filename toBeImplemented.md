@@ -16,10 +16,10 @@ Legende: `[x]` umgesetzt, `[ ]` offen.
 
 ## Verhalten bei Korrekturen und Gleichstand
 
-- **Korrekturen:** Ändert eine Korrektur spätere Paarungen, löscht die App die betroffenen Ergebnisse nach einer Rückfrage. Im KO-Turnier und Doppel-KO betrifft das nur die abhängigen Matches, im Schweizer System alle späteren Runden. Eine Gruppenkorrektur verwirft die KO-Phase, wenn sich die Qualifikanten oder ihre Reihenfolge ändern.
+- **Korrekturen:** Ändert eine Korrektur spätere Paarungen, löscht die App die betroffenen Ergebnisse nach einer Rückfrage. Im KO-Turnier und Doppel-KO betrifft das nur die abhängigen Matches, im Schweizer System alle späteren Runden. Eine Gruppenkorrektur verwirft die KO-Phase, wenn sich die Qualifikanten oder ihre Gruppenplätze ändern.
 - **Zurücksetzen:** "Zurücksetzen" löscht nach einer Rückfrage alle Paarungen und Ergebnisse. Teilnehmer und Einstellungen bleiben und sind danach wieder änderbar.
 - **Gleichstand:** Sind Teilnehmer in allen Kriterien gleich, kann die Turnierleitung die Reihenfolge festlegen: im Rundenturnier und Schweizer System nach dem letzten Match, in Gruppen vor dem Start der KO-Phase. Ohne Entscheidung gilt die alphabetische Reihenfolge. Gespeichert wird sie im optionalen Feld `tieBreakOrder`.
-- **Ältere Speicherstände:** Laufende KO- und Doppel-KO-Turniere, die wegen früherer Fehler hängen, werden beim Öffnen repariert.
+- **Ältere Speicherstände:** Laufende KO- und Doppel-KO-Turniere, die wegen früherer Fehler hängen, werden beim Öffnen repariert. Eine KO-Phase, die noch ohne Kreuzpaarungen gestartet wurde, behält ihren Turnierbaum und ihre Ergebnisse.
 
 ## Gemeinsame Anforderungen
 
@@ -98,6 +98,8 @@ Ein KO-Turnier besteht aus direkten Ausscheidungsspielen. Der Gewinner eines Mat
   - [x] direkter Vergleich bei genau zwei punktgleichen Teilnehmern
   - [x] manuelle Entscheidung als letzter Ausweg
 - [x] Nach Abschluss der Gruppenphase wird der KO-Baum aus den Qualifikanten erzeugt (per Button "KO-Phase starten").
+- [x] Die erste KO-Runde wird über Kreuz gepaart: Bei 2 Gruppen mit je 2 Qualifikanten spielt jeder Gruppensieger gegen den Zweiten der anderen Gruppe. Teilnehmer derselben Gruppe treffen in der ersten KO-Runde nie und danach möglichst spät aufeinander, bei 2, 4 oder 8 Gruppen mit je 2 Qualifikanten frühestens im Finale.
+- [x] Freilose gehen zuerst an die besseren Gruppenplätze.
 
 ### Validierung
 
