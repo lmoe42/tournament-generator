@@ -28,7 +28,7 @@ type KnockoutBuildResult = {
   standings: Standing[];
 };
 
-const nextPowerOfTwo = (value: number): number => {
+export const nextPowerOfTwo = (value: number): number => {
   let power = 1;
 
   while (power < value) {
@@ -38,7 +38,7 @@ const nextPowerOfTwo = (value: number): number => {
   return power;
 };
 
-const roundNameForSlots = (slots: number, fallbackRoundNumber: number): string => {
+export const roundNameForSlots = (slots: number, fallbackRoundNumber: number): string => {
   switch (slots) {
     case 2:
       return 'Finale';
@@ -88,7 +88,7 @@ const ensureValidParticipants = (participants: string[]): string[] => {
 const getMatchId = (roundNumber: number, matchNumber: number): string => `knockout-r${roundNumber}-m${matchNumber}`;
 
 /** Pairs neighbours in the given order; the first participants get the byes. */
-const createPairingsInOrder = (participants: string[]): FirstRoundPairing[] => {
+export const createPairingsInOrder = (participants: string[]): FirstRoundPairing[] => {
   const byeCount = nextPowerOfTwo(participants.length) - participants.length;
   const pairings = participants.slice(0, byeCount).map((participant): FirstRoundPairing => [participant]);
 
@@ -394,7 +394,7 @@ const getFirstKnockoutRoundParticipants = (tournament: KnockoutTournament): stri
     .filter((participant): participant is string => participant !== undefined);
 
 /** Participants eliminated in the same round (or with the same group rank) share a place. */
-const calculatePlacements = (tournament: KnockoutTournament): Placement[] => {
+export const calculatePlacements = (tournament: KnockoutTournament): Placement[] => {
   const thirdPlace = getThirdPlaceMatch(tournament);
   const placements: Placement[] = [];
   const knockoutRounds = tournament.rounds.filter((round) => round.phase === 'knockout').reverse();
