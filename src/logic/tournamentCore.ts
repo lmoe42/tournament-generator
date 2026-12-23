@@ -3,6 +3,7 @@ import {
   ChristmasTournament,
   ConsolationTournament,
   DoubleEliminationTournament,
+  GauntletTournament,
   GenericTournament,
   KaiserTournament,
   KnockoutTournament,
@@ -272,6 +273,16 @@ const normalizeLadder = (tournament: Partial<LadderTournament> & { name: string 
   settings: { challengeRange: tournament.settings?.challengeRange ?? DEFAULT_LADDER_CHALLENGE_RANGE },
 });
 
+const normalizeGauntlet = (tournament: Partial<GauntletTournament> & { name: string }): GauntletTournament => ({
+  name: tournament.name,
+  participants: tournament.participants ?? [],
+  type: TournamentTypes.GAUNTLET,
+  status: tournament.status ?? TournamentStatus.DRAFT,
+  rounds: tournament.rounds ?? [],
+  standings: tournament.standings ?? [],
+  placements: tournament.placements ?? [],
+});
+
 const normalizeChristmas = (tournament: Partial<ChristmasTournament> & { name: string }): ChristmasTournament => ({
   ...tournament,
   name: tournament.name,
@@ -310,6 +321,8 @@ export const normalizeTournament = (
       return normalizeKaiser(tournament as Partial<KaiserTournament> & { name: string });
     case TournamentTypes.LADDER:
       return normalizeLadder(tournament as Partial<LadderTournament> & { name: string });
+    case TournamentTypes.GAUNTLET:
+      return normalizeGauntlet(tournament as Partial<GauntletTournament> & { name: string });
     case TournamentTypes.CHRISTMAS:
       return normalizeChristmas(tournament as Partial<ChristmasTournament> & { name: string });
     case TournamentTypes.STRONGMAN:

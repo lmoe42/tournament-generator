@@ -8,6 +8,7 @@ import type {
   AmericanoTournament,
   ConsolationTournament,
   DoubleEliminationTournament,
+  GauntletTournament,
   KaiserTournament,
   KnockoutTournament,
   LadderTournament,
@@ -25,4 +26,5 @@ export type Tournament =
   | AmericanoTournament
   | KaiserTournament
   | LadderTournament
+  | GauntletTournament
   | ChristmasTournament;
