@@ -44,7 +44,7 @@ const TournamentFreeForAll: React.FC<TournamentFreeForAllProps> = ({ initialTour
       controller={controller}
       start={startFreeForAllTournament}
     >
-      <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) 420px' } }}>
+      <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) 420px' } }}>
         <Stack key={controller.revision} spacing={2}>
           {tournament.rounds.length === 0 && (
             <Paper variant="outlined" sx={{ p: 3, textAlign: 'center' }}>
