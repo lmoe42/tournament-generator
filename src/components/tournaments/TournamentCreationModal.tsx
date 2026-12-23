@@ -18,6 +18,7 @@ import { createTournament } from 'logic/persistence';
 import { createChristmasTournament } from 'logic/christmasTournament';
 import { createConsolationTournament } from 'logic/consolationTournament';
 import { createDoubleEliminationTournament } from 'logic/doubleEliminationTournament';
+import { createFreeForAllTournament } from 'logic/freeForAllTournament';
 import { createGauntletTournament } from 'logic/gauntletTournament';
 import { createKaiserTournament } from 'logic/kaiserTournament';
 import { createKnockoutTournament } from 'logic/knockoutTournament';
@@ -25,6 +26,7 @@ import { createLadderTournament } from 'logic/ladderTournament';
 import { createRoundRobinTournament } from 'logic/roundRobinTournament';
 import { createSwissTournament, getSwissWarnings, recommendSwissRounds } from 'logic/swissTournament';
 import {
+  DEFAULT_FREE_FOR_ALL_SETTINGS,
   DEFAULT_KAISER_ROUNDS,
   DEFAULT_LADDER_CHALLENGE_RANGE,
   defaultScoring,
@@ -60,6 +62,7 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
   const [americanoSettings, setAmericanoSettings] = useState(defaultAmericanoSettings);
   const [kaiserRoundsCount, setKaiserRoundsCount] = useState(DEFAULT_KAISER_ROUNDS);
   const [ladderChallengeRange, setLadderChallengeRange] = useState(DEFAULT_LADDER_CHALLENGE_RANGE);
+  const [freeForAllSettings, setFreeForAllSettings] = useState(DEFAULT_FREE_FOR_ALL_SETTINGS);
   const [bracketReset, setBracketReset] = useState(true);
   const [scoring, setScoring] = useState(defaultScoring);
   const [error, setError] = useState('');
@@ -89,6 +92,7 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
     setAmericanoSettings(defaultAmericanoSettings);
     setKaiserRoundsCount(DEFAULT_KAISER_ROUNDS);
     setLadderChallengeRange(DEFAULT_LADDER_CHALLENGE_RANGE);
+    setFreeForAllSettings(DEFAULT_FREE_FOR_ALL_SETTINGS);
     setBracketReset(true);
     setScoring(defaultScoring);
     setError('');
@@ -148,6 +152,8 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
         return createLadderTournament({ name, participants, challengeRange: ladderChallengeRange });
       case TournamentTypes.GAUNTLET:
         return createGauntletTournament({ name, participants });
+      case TournamentTypes.FREE_FOR_ALL:
+        return createFreeForAllTournament({ name, participants, ...freeForAllSettings });
       case TournamentTypes.CHRISTMAS:
         return createChristmasTournament({ name, participants, thirdPlaceMatch });
       case TournamentTypes.STRONGMAN:
@@ -390,6 +396,29 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
             margin="normal"
             inputProps={{ min: 1 }}
           />
+        )}
+
+        {selectedType === TournamentTypes.FREE_FOR_ALL && (
+          <Box sx={{ display: 'grid', gap: 1, gridTemplateColumns: '1fr 1fr', mt: 1 }}>
+            <TextField
+              label="Lobbygröße"
+              type="number"
+              value={freeForAllSettings.lobbySize}
+              onChange={(event) =>
+                setFreeForAllSettings({ ...freeForAllSettings, lobbySize: Number(event.target.value) })
+              }
+              inputProps={{ min: 3 }}
+            />
+            <TextField
+              label="Runden"
+              type="number"
+              value={freeForAllSettings.roundsCount}
+              onChange={(event) =>
+                setFreeForAllSettings({ ...freeForAllSettings, roundsCount: Number(event.target.value) })
+              }
+              inputProps={{ min: 1 }}
+            />
+          </Box>
         )}
 
         {usesScoring && (

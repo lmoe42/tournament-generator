@@ -8,7 +8,7 @@ Die App soll von einer Strongman-spezifischen Punkteverwaltung zu einem allgemei
 
 Die bestehende Strongman-Logik bleibt als eigener Turniertyp neben den generischen Turnierarten erhalten.
 
-**Kurzfassung:** Alle Anforderungen an die neun generischen Turnierarten sind umgesetzt.
+**Kurzfassung:** Alle Anforderungen an die zehn generischen Turnierarten sind umgesetzt.
 
 Das Weihnachtsturnier ist nicht Teil dieses Dokuments. Seine Anforderungen stehen unter `specs/`. Die Spec `2026-12-03-weihnachtsturnier-spielzettel` ist freigegeben, aber noch nicht umgesetzt.
 
@@ -16,9 +16,9 @@ Legende: `[x]` umgesetzt, `[ ]` offen.
 
 ## Verhalten bei Korrekturen und Gleichstand
 
-- **Korrekturen:** Ändert eine Korrektur spätere Paarungen, löscht die App die betroffenen Ergebnisse nach einer Rückfrage. Im KO-Turnier, Doppel-KO und KO mit Trostrunde betrifft das nur die abhängigen Matches, im Schweizer System alle späteren Runden. Im Kaiserturnier entfallen alle späteren Runden nur, wenn sich der Sieger ändert; eine reine Punktekorrektur lässt sie stehen. Im Americano steht der Spielplan ab dem Start fest, daher geht dort nichts verloren. Im Leiterturnier lässt sich nur die letzte Herausforderung rückgängig machen, weil spätere von der Rangliste davor abhängen. Im Gauntlet entfallen alle späteren Ergebnisse nur, wenn sich der Sieger ändert. Eine Gruppenkorrektur verwirft die KO-Phase, wenn sich die Qualifikanten oder ihre Gruppenplätze ändern.
+- **Korrekturen:** Ändert eine Korrektur spätere Paarungen, löscht die App die betroffenen Ergebnisse nach einer Rückfrage. Im KO-Turnier, Doppel-KO und KO mit Trostrunde betrifft das nur die abhängigen Matches, im Schweizer System alle späteren Runden. Im Kaiserturnier entfallen alle späteren Runden nur, wenn sich der Sieger ändert; eine reine Punktekorrektur lässt sie stehen. Im Americano steht der Spielplan ab dem Start fest, daher geht dort nichts verloren. Im Leiterturnier lässt sich nur die letzte Herausforderung rückgängig machen, weil spätere von der Rangliste davor abhängen. Im Gauntlet entfallen alle späteren Ergebnisse nur, wenn sich der Sieger ändert. Im Free-for-All entfallen alle späteren Runden, sobald sich ein Platz ändert. Eine Gruppenkorrektur verwirft die KO-Phase, wenn sich die Qualifikanten oder ihre Gruppenplätze ändern.
 - **Zurücksetzen:** "Zurücksetzen" löscht nach einer Rückfrage alle Paarungen und Ergebnisse. Teilnehmer und Einstellungen bleiben und sind danach wieder änderbar.
-- **Gleichstand:** Sind Teilnehmer in allen Kriterien gleich, kann die Turnierleitung die Reihenfolge festlegen: im Rundenturnier, Schweizer System und Americano nach dem letzten Match, in Gruppen vor dem Start der KO-Phase. Ohne Entscheidung gilt die alphabetische Reihenfolge. Gespeichert wird sie im optionalen Feld `tieBreakOrder`.
+- **Gleichstand:** Sind Teilnehmer in allen Kriterien gleich, kann die Turnierleitung die Reihenfolge festlegen: im Rundenturnier, Schweizer System, Americano und Free-for-All nach dem letzten Match, in Gruppen vor dem Start der KO-Phase. Ohne Entscheidung gilt die alphabetische Reihenfolge. Gespeichert wird sie im optionalen Feld `tieBreakOrder`.
 - **Ältere Speicherstände:** Laufende KO- und Doppel-KO-Turniere, die wegen früherer Fehler hängen, werden beim Öffnen repariert. Eine KO-Phase, die noch ohne Kreuzpaarungen gestartet wurde, behält ihren Turnierbaum und ihre Ergebnisse.
 
 ## Gemeinsame Anforderungen
@@ -54,6 +54,7 @@ Legende: `[x]` umgesetzt, `[ ]` offen.
 - [x] Rundenliste mit Feldern, pausierendem Teilnehmer und Platzierungen für das Kaiserturnier.
 - [x] Rangliste, Eingabe und Verlauf der Herausforderungen für das Leiterturnier.
 - [x] Rundenliste mit allen Matches und Platzierungen für das Gauntlet.
+- [x] Lobbys je Runde mit Platzeingabe und Tabelle für das Free-for-All.
 - [x] Ergebnisseite mit Endplatzierungen für jede Turnierart. Wer im KO-Turnier oder im Hauptbaum von KO mit Trostrunde in derselben Runde ausscheidet, teilt sich den Platz.
 - [x] URL-sichere Navigation mit kodierten Turniernamen.
 
@@ -306,9 +307,34 @@ Im Gauntlet (Stepladder) arbeitet sich der Sieger jedes Matches in der Setzliste
 - [x] Mindestens 3 Teilnehmer erforderlich.
 - [x] Unentschieden werden abgelehnt.
 
+## Turnierart: Free-for-All
+
+Im Free-for-All spielen mehr als zwei Teilnehmer gleichzeitig in einer Lobby. Eingetragen werden Plätze statt Scores.
+
+### Anforderungen
+
+- [x] Beim Erstellen werden die Lobbygröße (Vorgabe 4) und die Rundenzahl (Vorgabe 3) festgelegt.
+- [x] Jeder spielt pro Runde genau einmal. Es gibt so wenige Lobbys wie möglich, ihre Größen unterscheiden sich höchstens um 1. Dadurch kann eine Lobby auch nur zwei Teilnehmer haben, z. B. bei 5 Teilnehmern und Lobbygröße 4.
+- [x] Runde 1 folgt der Setzliste, jede weitere der aktuellen Tabelle: Wer dort nebeneinander steht, spielt in derselben Lobby.
+- [x] Nach jeder vollständigen Runde kann die nächste Runde generiert werden.
+- [x] Das Turnier ist abgeschlossen, wenn die festgelegte Rundenzahl gespielt ist.
+- [x] In der Übersicht zählt der Fortschritt über alle festgelegten Runden, auch über noch nicht generierte.
+
+### Tabelle
+
+- [x] Punkte: Platz p gibt (Lobbygröße - p + 1) Punkte, auch in kleineren Lobbys
+- [x] Anzahl der ersten Plätze
+- [x] Platz in der zuletzt gespielten Runde
+- [x] manuelle Entscheidung als letzter Ausweg
+
+### Validierung
+
+- [x] Mindestens 3 Teilnehmer, Lobbygröße 3 und 1 Runde erforderlich.
+- [x] Jeder Teilnehmer einer Lobby braucht einen eigenen Platz von 1 bis zur Zahl ihrer Teilnehmer.
+
 ## Technische Umsetzung
 
-- [x] Turnierlogik je Turnierart in eigenen Modulen: `knockoutTournament`, `roundRobinTournament`, `swissTournament`, `doubleEliminationTournament`, `consolationTournament`, `americanoTournament`, `kaiserTournament`, `ladderTournament` und `gauntletTournament` in `src/logic/`.
+- [x] Turnierlogik je Turnierart in eigenen Modulen: `knockoutTournament`, `roundRobinTournament`, `swissTournament`, `doubleEliminationTournament`, `consolationTournament`, `americanoTournament`, `kaiserTournament`, `ladderTournament`, `gauntletTournament` und `freeForAllTournament` in `src/logic/`.
 - [x] Gemeinsame Match-, Round- und Standing-Typen in `src/types/tournament.ts`.
 - [x] UI-Komponenten nach Turnierart getrennt, gemeinsame Komponenten für Match-Karten, Rundenlisten und Tabellen in `src/components/tournaments/`.
 - [x] Persistence-Schicht beibehalten und um Defaults erweitert (`normalizeTournament`).

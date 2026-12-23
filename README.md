@@ -18,9 +18,10 @@ kein Backend und keine Benutzerkonten.
 | Kaiserturnier     | Sieger rücken ein Feld auf, Verlierer ein Feld ab; die letzte Runde entscheidet die Plätze  | Rundenzahl (Vorgabe 5)                                     |
 | Leiterturnier     | Herausforderungen nach oben, bei Sieg Platztausch; die Turnierleitung beendet das Turnier   | Maximaler Platzabstand (Vorgabe 2)                         |
 | Gauntlet          | Die beiden Letzten der Setzliste beginnen, der Sieger trifft auf den nächsthöher Gesetzten  | Keine                                                      |
+| Free-for-All      | Lobbys mit mehr als zwei Teilnehmern, Punkte nach Platz; neue Lobbys nach aktueller Tabelle | Lobbygröße (Vorgabe 4), Rundenzahl (Vorgabe 3)             |
 | Weihnachtsturnier | Zwei Töpfe (A/B), drei Vorrunden mit gelosten Teams, danach KO-Phase mit neu gelosten Teams | Spiel um Platz 3; Töpfe und KO-Größe auf der Turnierseite  |
 
-Rundenturnier, Schweizer System und Gruppenphase haben eine einstellbare Punktwertung. Die Setzung der neun
+Rundenturnier, Schweizer System und Gruppenphase haben eine einstellbare Punktwertung. Die Setzung der zehn
 generischen Turnierarten (alle außer Strongman und Weihnachtsturnier) lässt sich vor dem Start auslosen, und ein
 gestartetes Turnier lässt sich zurücksetzen. Wie sich Korrekturen und Gleichstände auswirken, steht in
 [toBeImplemented.md](toBeImplemented.md).

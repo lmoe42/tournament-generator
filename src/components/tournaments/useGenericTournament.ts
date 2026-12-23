@@ -4,19 +4,20 @@ import { saveTournament } from 'logic/persistence';
 import { countDiscardedResults, resetToDraft } from 'logic/tournamentCore';
 import { GenericTournament } from 'types';
 
-interface UseGenericTournamentOptions<T extends GenericTournament> {
+interface UseGenericTournamentOptions<T extends GenericTournament, R extends unknown[]> {
   initialTournament: T;
-  updateResult: (tournament: T, matchId: string, scoreA: number, scoreB: number) => T;
+  /** `R` is what is entered for a match: two scores, or e.g. the places of a lobby. */
+  updateResult: (tournament: T, matchId: string, ...result: R) => T;
   /** Brings data stored by older versions into a playable state. */
   repair?: (tournament: T) => T;
 }
 
 /** State shared by the pages of all generic tournament types: saving, errors, corrections and reset. */
-const useGenericTournament = <T extends GenericTournament>({
+const useGenericTournament = <T extends GenericTournament, R extends unknown[] = [scoreA: number, scoreB: number]>({
   initialTournament,
   updateResult,
   repair,
-}: UseGenericTournamentOptions<T>) => {
+}: UseGenericTournamentOptions<T, R>) => {
   const [tournament, setTournament] = useState<T>(() => (repair ? repair(initialTournament) : initialTournament));
   const [error, setError] = useState('');
   const [pendingCorrection, setPendingCorrection] = useState<{ next: T; discardedResults: number }>();
@@ -37,10 +38,10 @@ const useGenericTournament = <T extends GenericTournament>({
     }
   };
 
-  const submitResult = (matchId: string, scoreA: number, scoreB: number) => {
+  const submitResult = (matchId: string, ...result: R) => {
     try {
       setError('');
-      const next = updateResult(tournament, matchId, scoreA, scoreB);
+      const next = updateResult(tournament, matchId, ...result);
       const discardedResults = countDiscardedResults(tournament, next);
 
       if (discardedResults > 0) {
@@ -87,6 +88,10 @@ const useGenericTournament = <T extends GenericTournament>({
   };
 };
 
-export type GenericTournamentController<T extends GenericTournament> = ReturnType<typeof useGenericTournament<T>>;
+/** What the shared page needs; entering results is up to the page of each type. */
+export type GenericTournamentController<T extends GenericTournament> = Omit<
+  ReturnType<typeof useGenericTournament<T>>,
+  'submitResult'
+>;
 
 export default useGenericTournament;
