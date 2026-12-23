@@ -33,7 +33,7 @@ describe('knockoutTournament', () => {
     expect(tournament.rounds[0].matches.every((match) => match.participantA || match.participantB)).toBe(true);
   });
 
-  it('moves winners into the next match and derives first and second place from the final', () => {
+  it('moves winners into the next match and derives the placements from the bracket', () => {
     let tournament = startKnockoutTournament(
       createKnockoutTournament({
         name: 'Four Player Cup',
@@ -56,6 +56,8 @@ describe('knockoutTournament', () => {
     expect(tournament.placements).toEqual([
       { participant: 'Ada', place: 1 },
       { participant: 'Dana', place: 2 },
+      { participant: 'Bert', place: 3 },
+      { participant: 'Cyd', place: 3 },
     ]);
   });
 

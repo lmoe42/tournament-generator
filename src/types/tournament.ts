@@ -104,6 +104,8 @@ export type GenericTournamentBase = BaseTournament & {
   rounds: Round[];
   standings: Standing[];
   placements?: Placement[];
+  /** Manually chosen order for participants who are tied in every criterion. Missing in older data. */
+  tieBreakOrder?: string[];
 };
 
 export type RoundRobinTournament = GenericTournamentBase & {
@@ -145,6 +147,12 @@ export type DoubleEliminationTournament = GenericTournamentBase & {
   losses: Record<string, number>;
   eliminated: string[];
 };
+
+export type GenericTournament =
+  | RoundRobinTournament
+  | KnockoutTournament
+  | SwissTournament
+  | DoubleEliminationTournament;
 
 export type TournamentSummary = {
   name: string;

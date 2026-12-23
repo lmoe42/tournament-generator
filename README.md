@@ -15,7 +15,9 @@ kein Backend und keine Benutzerkonten.
 | Doppel-KO-System  | Winner und Loser Bracket, Ausscheiden nach zwei Niederlagen                                 | Bracket-Reset-Finale                                       |
 | Weihnachtsturnier | Zwei Töpfe (A/B), drei Vorrunden mit gelosten Teams, danach KO-Phase mit neu gelosten Teams | Spiel um Platz 3; Töpfe und KO-Größe auf der Turnierseite  |
 
-Bekannte Einschränkungen, zum Beispiel beim Doppel-KO mit Freilosen, und offene Anforderungen stehen in
+Rundenturnier, Schweizer System und Gruppenphase haben eine einstellbare Punktwertung. Die Setzung der vier
+generischen Turnierarten (alle außer Strongman und Weihnachtsturnier) lässt sich vor dem Start auslosen, und ein
+gestartetes Turnier lässt sich zurücksetzen. Wie sich Korrekturen und Gleichstände auswirken, steht in
 [toBeImplemented.md](toBeImplemented.md).
 
 ## Schnellstart

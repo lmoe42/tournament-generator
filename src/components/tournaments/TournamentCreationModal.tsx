@@ -18,9 +18,17 @@ import { createChristmasTournament } from 'logic/christmasTournament';
 import { createDoubleEliminationTournament } from 'logic/doubleEliminationTournament';
 import { createKnockoutTournament } from 'logic/knockoutTournament';
 import { createRoundRobinTournament } from 'logic/roundRobinTournament';
-import { createSwissTournament, recommendSwissRounds } from 'logic/swissTournament';
-import { Tournament, TournamentTypes } from 'types';
+import { createSwissTournament, getSwissWarnings, recommendSwissRounds } from 'logic/swissTournament';
+import { defaultScoring } from 'logic/tournamentCore';
+import { ScoringConfig, Tournament, TournamentTypes } from 'types';
 import { useNavigate } from 'react-router-dom';
+
+const scoringLabels: Record<keyof ScoringConfig, string> = {
+  win: 'Punkte Sieg',
+  draw: 'Punkte Unentschieden',
+  loss: 'Punkte Niederlage',
+  bye: 'Punkte Freilos',
+};
 
 interface TournamentCreationModalProps {
   open: boolean; // Modal open state
@@ -38,6 +46,7 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
   const [thirdPlaceMatch, setThirdPlaceMatch] = useState(false);
   const [swissRoundsCount, setSwissRoundsCount] = useState(3);
   const [bracketReset, setBracketReset] = useState(true);
+  const [scoring, setScoring] = useState(defaultScoring);
   const [error, setError] = useState('');
 
   const navigate = useNavigate();
@@ -63,6 +72,7 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
     setThirdPlaceMatch(false);
     setSwissRoundsCount(3);
     setBracketReset(true);
+    setScoring(defaultScoring);
     setError('');
   };
 
@@ -78,10 +88,19 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
       .filter(Boolean);
   };
 
+  const usesScoring =
+    selectedType === TournamentTypes.ROUND_ROBIN ||
+    selectedType === TournamentTypes.SWISS ||
+    (selectedType === TournamentTypes.KNOCKOUT && useGroupStage);
+  // Only the swiss system awards points for a bye.
+  const scoringFields = (['win', 'draw', 'loss', 'bye'] as const).filter(
+    (field) => field !== 'bye' || selectedType === TournamentTypes.SWISS,
+  );
+
   const createTournamentByType = (name: string, participants: string[]): Tournament => {
     switch (selectedType) {
       case TournamentTypes.ROUND_ROBIN:
-        return createRoundRobinTournament({ name, participants, doubleRound });
+        return createRoundRobinTournament({ name, participants, doubleRound, scoring });
       case TournamentTypes.KNOCKOUT:
         return createKnockoutTournament({
           name,
@@ -90,9 +109,10 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
           groupCount,
           qualifiersPerGroup,
           thirdPlaceMatch,
+          scoring,
         });
       case TournamentTypes.SWISS:
-        return createSwissTournament({ name, participants, roundsCount: swissRoundsCount });
+        return createSwissTournament({ name, participants, roundsCount: swissRoundsCount, scoring });
       case TournamentTypes.DOUBLE_ELIMINATION:
         return createDoubleEliminationTournament({ name, participants, bracketReset });
       case TournamentTypes.CHRISTMAS:
@@ -153,7 +173,9 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
           borderRadius: 2,
           boxShadow: '0 24px 60px rgba(19, 58, 20, 0.22)',
           left: '50%',
+          maxHeight: 'calc(100% - 32px)',
           maxWidth: 440,
+          overflowY: 'auto',
           p: 3,
           position: 'absolute',
           top: '50%',
@@ -275,6 +297,29 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
             margin="normal"
             inputProps={{ min: 2 }}
           />
+        )}
+
+        {selectedType === TournamentTypes.SWISS &&
+          getSwissWarnings(parseParticipants().length, swissRoundsCount).map((warning) => (
+            <Alert key={warning} severity="warning" sx={{ mt: 1 }}>
+              {warning}
+            </Alert>
+          ))}
+
+        {usesScoring && (
+          <Box sx={{ display: 'grid', gap: 1, gridTemplateColumns: '1fr 1fr', mt: 1 }}>
+            {scoringFields.map((field) => (
+              <TextField
+                key={field}
+                label={scoringLabels[field]}
+                type="number"
+                size="small"
+                value={scoring[field]}
+                onChange={(event) => setScoring({ ...scoring, [field]: Number(event.target.value) })}
+                inputProps={{ min: 0 }}
+              />
+            ))}
+          </Box>
         )}
 
         {selectedType === TournamentTypes.CHRISTMAS && (

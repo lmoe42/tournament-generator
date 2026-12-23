@@ -5,6 +5,7 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import EmojiEventsIcon from '@mui/icons-material/EmojiEvents';
 import GroupIcon from '@mui/icons-material/Group';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
+import RestartAltIcon from '@mui/icons-material/RestartAlt';
 import { TournamentStatus, TournamentTypes } from 'types';
 import { useNavigate } from 'react-router-dom';
 
@@ -14,6 +15,7 @@ interface TournamentPageShellProps {
   error?: string;
   name: string;
   onManageParticipants?: () => void;
+  onReset?: () => void;
   onStart?: () => void;
   participantsCount: number;
   status?: TournamentStatus;
@@ -32,6 +34,7 @@ const TournamentPageShell: React.FC<TournamentPageShellProps> = ({
   error,
   name,
   onManageParticipants,
+  onReset,
   onStart,
   participantsCount,
   status = TournamentStatus.DRAFT,
@@ -63,6 +66,11 @@ const TournamentPageShell: React.FC<TournamentPageShellProps> = ({
           {onManageParticipants && (
             <Button variant="outlined" startIcon={<GroupIcon />} onClick={onManageParticipants}>
               Teilnehmer
+            </Button>
+          )}
+          {onReset && (
+            <Button variant="outlined" color="error" startIcon={<RestartAltIcon />} onClick={onReset}>
+              Zurücksetzen
             </Button>
           )}
           {onStart && status === TournamentStatus.DRAFT && (

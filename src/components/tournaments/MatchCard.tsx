@@ -69,7 +69,7 @@ const MatchCard: React.FC<MatchCardProps> = ({ match, onSubmit }) => {
 
         {match.status === MatchStatus.BYE ? (
           <Typography color="text.secondary" variant="body2">
-            {match.winner} zieht automatisch weiter.
+            {match.winner ? `${match.winner} zieht automatisch weiter.` : 'Der Teilnehmer steht noch nicht fest.'}
           </Typography>
         ) : (
           <>

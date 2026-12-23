@@ -1,4 +1,4 @@
-import { completeMatch, createByeMatch } from 'logic/tournamentCore';
+import { completeMatch } from 'logic/tournamentCore';
 import {
   DoubleEliminationTournament,
   Match,
@@ -16,7 +16,9 @@ type CreateDoubleEliminationTournamentInput = {
   bracketReset?: boolean;
 };
 
-type TargetSlot = 'A' | 'B';
+/** A name, null when the slot stays empty for good (bye), undefined while the participant is still unknown. */
+type Slot = string | null | undefined;
+type Slots = [Slot, Slot];
 
 const WIN_POINTS = 3;
 
@@ -49,330 +51,76 @@ const createEmptyMatch = (id: string, roundId: string, roundNumber: number, phas
 const getAllMatches = (tournament: DoubleEliminationTournament): Match[] =>
   tournament.rounds.flatMap((round) => round.matches);
 
-const getWinnerRounds = (tournament: DoubleEliminationTournament): Round[] =>
-  tournament.rounds.filter((round) => round.phase === 'winner-bracket');
-
-const getLoserRounds = (tournament: DoubleEliminationTournament): Round[] =>
-  tournament.rounds.filter((round) => round.phase === 'loser-bracket');
-
 const getGrandFinalRounds = (tournament: DoubleEliminationTournament): Round[] =>
   tournament.rounds.filter((round) => round.phase === 'grand-final');
 
-const isPlayable = (match: Match): boolean =>
-  match.status === MatchStatus.OPEN && Boolean(match.participantA) && Boolean(match.participantB);
+const winnerMatchId = (roundNumber: number, matchIndex: number): string => `de-wb-r${roundNumber}-m${matchIndex + 1}`;
+const loserMatchId = (roundNumber: number, matchIndex: number): string => `de-lb-r${roundNumber}-m${matchIndex + 1}`;
 
-const updateMatch = (
-  tournament: DoubleEliminationTournament,
-  matchId: string,
-  updater: (match: Match) => Match,
-): DoubleEliminationTournament => ({
-  ...tournament,
-  rounds: tournament.rounds.map((round) => ({
-    ...round,
-    matches: round.matches.map((match) => (match.id === matchId ? updater(match) : match)),
-  })),
-});
+/** Seeds the first winner bracket round: real matches first, then one bye per missing participant. */
+const createFirstRoundSlots = (participants: string[], bracketSize: number): Slots[] => {
+  const matchCount = bracketSize / 2;
+  const realMatchCount = participants.length - matchCount;
 
-const setParticipantInMatch = (
-  tournament: DoubleEliminationTournament,
-  matchId: string | undefined,
-  slot: TargetSlot,
-  participant: string | undefined,
-): DoubleEliminationTournament => {
-  if (!matchId || !participant || (tournament.losses[participant] ?? 0) >= 2) {
-    return tournament;
-  }
-
-  return updateMatch(tournament, matchId, (match) => {
-    if (match.status !== MatchStatus.OPEN && match.status !== MatchStatus.BYE) {
-      return match;
-    }
-
-    const participantA = slot === 'A' ? participant : match.participantA;
-    const participantB = slot === 'B' ? participant : match.participantB;
-
-    return {
-      ...match,
-      participantA,
-      participantB,
-      status: match.status === MatchStatus.BYE ? MatchStatus.OPEN : match.status,
-    };
-  });
+  return Array.from({ length: matchCount }, (_, matchIndex) =>
+    matchIndex < realMatchCount
+      ? [participants[matchIndex * 2], participants[matchIndex * 2 + 1]]
+      : [participants[realMatchCount + matchIndex], null],
+  );
 };
 
-const getWinnerTarget = (
-  tournament: DoubleEliminationTournament,
-  match: Match,
-): { matchId?: string; slot: TargetSlot } => {
-  const winnerRounds = getWinnerRounds(tournament);
-  const roundIndex = match.roundNumber - 1;
-  const currentRound = winnerRounds[roundIndex];
-  const nextRound = winnerRounds[roundIndex + 1];
-  const matchIndex = currentRound?.matches.findIndex((candidate) => candidate.id === match.id) ?? -1;
+const resolveMatch = (emptyMatch: Match, [slotA, slotB]: Slots, previousMatch: Match | undefined): Match => {
+  if (slotA === null || slotB === null) {
+    const participant = slotA ?? slotB ?? undefined;
 
-  if (!nextRound || matchIndex < 0) {
-    return { slot: 'A' };
+    return { ...emptyMatch, participantA: participant, winner: participant, status: MatchStatus.BYE };
   }
 
-  return {
-    matchId: nextRound.matches[Math.floor(matchIndex / 2)]?.id,
-    slot: matchIndex % 2 === 0 ? 'A' : 'B',
+  const match = { ...emptyMatch, participantA: slotA, participantB: slotB };
+  const keepsResult =
+    slotA !== undefined &&
+    slotB !== undefined &&
+    previousMatch?.status === MatchStatus.COMPLETED &&
+    previousMatch.participantA === slotA &&
+    previousMatch.participantB === slotB &&
+    previousMatch.result !== undefined;
+
+  return keepsResult && previousMatch.result ? completeMatch(match, previousMatch.result, { allowDraw: false }) : match;
+};
+
+/**
+ * Derives the whole bracket from the seeding and the entered results. A result only survives while its match still
+ * has the same participants, so corrections and byes can never leave later matches in a stale state.
+ */
+const buildRounds = (participants: string[], previousMatches: Match[], bracketReset: boolean): Round[] => {
+  const bracketSize = nextPowerOfTwo(participants.length);
+  const winnerRoundCount = Math.log2(bracketSize);
+  const loserRoundCount = Math.max(0, 2 * (winnerRoundCount - 1));
+  const previousById = new Map(previousMatches.map((match) => [match.id, match]));
+  const slotsById = new Map<string, Slots>();
+  const rounds: Round[] = [];
+
+  const setSlot = (matchId: string, slotIndex: 0 | 1, participant: Slot) => {
+    const slots: Slots = slotsById.get(matchId) ?? [undefined, undefined];
+    slots[slotIndex] = participant;
+    slotsById.set(matchId, slots);
   };
-};
 
-const getLoserDropTarget = (
-  tournament: DoubleEliminationTournament,
-  match: Match,
-): { matchId?: string; slot: TargetSlot } => {
-  const loserRounds = getLoserRounds(tournament);
-  const winnerRounds = getWinnerRounds(tournament);
-  const currentWinnerRound = winnerRounds[match.roundNumber - 1];
-  const matchIndex = currentWinnerRound?.matches.findIndex((candidate) => candidate.id === match.id) ?? -1;
-
-  if (loserRounds.length === 0 || matchIndex < 0) {
-    return { slot: 'B' };
-  }
-
-  if (match.roundNumber === 1) {
-    return {
-      matchId: loserRounds[0]?.matches[Math.floor(matchIndex / 2)]?.id,
-      slot: matchIndex % 2 === 0 ? 'A' : 'B',
-    };
-  }
-
-  const loserRound = loserRounds[2 * (match.roundNumber - 1) - 1];
-
-  return {
-    matchId: loserRound?.matches[matchIndex]?.id ?? loserRound?.matches[0]?.id,
-    slot: 'B',
+  const addMatch = (round: Round, matchId: string): Match => {
+    const match = resolveMatch(
+      createEmptyMatch(matchId, round.id, round.roundNumber, round.phase),
+      slotsById.get(matchId) ?? [undefined, undefined],
+      previousById.get(matchId),
+    );
+    round.matches.push(match);
+    return match;
   };
-};
 
-const getLoserWinnerTarget = (
-  tournament: DoubleEliminationTournament,
-  match: Match,
-): { matchId?: string; slot: TargetSlot } => {
-  const loserRounds = getLoserRounds(tournament);
-  const currentRoundIndex = match.roundNumber - 1;
-  const nextRound = loserRounds[currentRoundIndex + 1];
-  const currentRound = loserRounds[currentRoundIndex];
-  const matchIndex = currentRound?.matches.findIndex((candidate) => candidate.id === match.id) ?? -1;
-
-  if (!nextRound || matchIndex < 0) {
-    return { slot: 'B' };
-  }
-
-  if (match.roundNumber % 2 === 1) {
-    return {
-      matchId: nextRound.matches[matchIndex]?.id ?? nextRound.matches[0]?.id,
-      slot: 'A',
-    };
-  }
-
-  return {
-    matchId: nextRound.matches[Math.floor(matchIndex / 2)]?.id,
-    slot: matchIndex % 2 === 0 ? 'A' : 'B',
-  };
-};
-
-const addLoss = (
-  tournament: DoubleEliminationTournament,
-  participant: string | undefined,
-): DoubleEliminationTournament => {
-  if (!participant) {
-    return tournament;
-  }
-
-  const lossesCount = (tournament.losses[participant] ?? 0) + 1;
-  const alreadyEliminated = tournament.eliminated.includes(participant);
-
-  return {
-    ...tournament,
-    losses: {
-      ...tournament.losses,
-      [participant]: lossesCount,
-    },
-    eliminated:
-      lossesCount >= 2 && !alreadyEliminated ? [...tournament.eliminated, participant] : tournament.eliminated,
-  };
-};
-
-const findFinalists = (
-  tournament: DoubleEliminationTournament,
-): { winnerBracketWinner?: string; loserBracketWinner?: string } => {
-  const winnerFinal = getWinnerRounds(tournament).at(-1)?.matches[0];
-  const loserRounds = getLoserRounds(tournament);
-  const loserFinal = loserRounds.at(-1)?.matches[0];
-
-  return {
-    winnerBracketWinner: winnerFinal?.status === MatchStatus.COMPLETED ? winnerFinal.winner : undefined,
-    loserBracketWinner:
-      loserRounds.length === 0
-        ? winnerFinal?.status === MatchStatus.COMPLETED
-          ? winnerFinal.loser
-          : undefined
-        : loserFinal?.status === MatchStatus.COMPLETED
-        ? loserFinal.winner
-        : undefined,
-  };
-};
-
-const addGrandFinalRound = (
-  tournament: DoubleEliminationTournament,
-  roundNumber: number,
-  participantA: string,
-  participantB: string,
-): DoubleEliminationTournament => {
-  if (
-    getGrandFinalRounds(tournament).some((round) =>
-      round.matches.some((match) => match.roundNumber === roundNumber && match.status === MatchStatus.OPEN),
-    )
-  ) {
-    return tournament;
-  }
-
-  const round = createRound(
-    `de-gf-r${roundNumber}`,
-    roundNumber === 1 ? 'Grand Final' : 'Bracket Reset Final',
-    roundNumber,
-    'grand-final',
+  createFirstRoundSlots(participants, bracketSize).forEach((slots, matchIndex) =>
+    slotsById.set(winnerMatchId(1, matchIndex), slots),
   );
 
-  return {
-    ...tournament,
-    rounds: [
-      ...tournament.rounds,
-      {
-        ...round,
-        matches: [
-          {
-            ...createEmptyMatch(`de-gf-r${roundNumber}-m1`, round.id, roundNumber, 'grand-final'),
-            participantA,
-            participantB,
-          },
-        ],
-      },
-    ],
-  };
-};
-
-const maybeCreateGrandFinal = (tournament: DoubleEliminationTournament): DoubleEliminationTournament => {
-  if (getGrandFinalRounds(tournament).length > 0) {
-    return tournament;
-  }
-
-  const { winnerBracketWinner, loserBracketWinner } = findFinalists(tournament);
-
-  if (!winnerBracketWinner || !loserBracketWinner) {
-    return tournament;
-  }
-
-  return addGrandFinalRound(tournament, 1, winnerBracketWinner, loserBracketWinner);
-};
-
-const updateStatusAndStandings = (tournament: DoubleEliminationTournament): DoubleEliminationTournament => ({
-  ...tournament,
-  status: isDoubleEliminationComplete(tournament) ? TournamentStatus.COMPLETED : tournament.status,
-  standings: getDoubleEliminationStandings(tournament),
-});
-
-const propagateCompletedMatch = (
-  tournament: DoubleEliminationTournament,
-  match: Match,
-  previousMatch?: Match,
-): DoubleEliminationTournament => {
-  if (!match.winner) {
-    return tournament;
-  }
-
-  if (match.status !== MatchStatus.BYE && previousMatch?.status !== MatchStatus.COMPLETED) {
-    tournament = addLoss(tournament, match.loser);
-  }
-
-  if (match.phase === 'winner-bracket') {
-    const winnerRounds = getWinnerRounds(tournament);
-    const isWinnerFinal = match.roundNumber === winnerRounds.length;
-
-    if (!isWinnerFinal) {
-      const target = getWinnerTarget(tournament, match);
-      tournament = setParticipantInMatch(tournament, target.matchId, target.slot, match.winner);
-    }
-
-    if (match.loser && (tournament.losses[match.loser] ?? 0) < 2) {
-      const loserRounds = getLoserRounds(tournament);
-
-      if (loserRounds.length === 0 && isWinnerFinal) {
-        tournament = maybeCreateGrandFinal(tournament);
-      } else {
-        const target = getLoserDropTarget(tournament, match);
-        tournament = setParticipantInMatch(tournament, target.matchId, target.slot, match.loser);
-      }
-    }
-
-    return maybeCreateGrandFinal(tournament);
-  }
-
-  if (match.phase === 'loser-bracket') {
-    const loserRounds = getLoserRounds(tournament);
-    const isLoserFinal = match.roundNumber === loserRounds.length;
-
-    if (!isLoserFinal && (tournament.losses[match.winner] ?? 0) < 2) {
-      const target = getLoserWinnerTarget(tournament, match);
-      tournament = setParticipantInMatch(tournament, target.matchId, target.slot, match.winner);
-    }
-
-    return maybeCreateGrandFinal(tournament);
-  }
-
-  if (match.phase === 'grand-final') {
-    const grandFinalRounds = getGrandFinalRounds(tournament);
-    const resetAlreadyExists = grandFinalRounds.some((round) => round.roundNumber === 2);
-
-    if (match.roundNumber === 1 && tournament.settings.bracketReset && !resetAlreadyExists) {
-      const { winnerBracketWinner, loserBracketWinner } = findFinalists(tournament);
-
-      if (winnerBracketWinner && loserBracketWinner && match.winner === loserBracketWinner) {
-        return addGrandFinalRound(tournament, 2, winnerBracketWinner, loserBracketWinner);
-      }
-    }
-  }
-
-  return tournament;
-};
-
-const propagateByes = (tournament: DoubleEliminationTournament): DoubleEliminationTournament => {
-  let nextTournament = tournament;
-  let changed = true;
-
-  while (changed) {
-    changed = false;
-
-    for (const match of getAllMatches(nextTournament)) {
-      if (match.status !== MatchStatus.BYE || !match.winner) {
-        continue;
-      }
-
-      const target = getWinnerTarget(nextTournament, match);
-      const targetMatch = getAllMatches(nextTournament).find((candidate) => candidate.id === target.matchId);
-      const existingParticipant = target.slot === 'A' ? targetMatch?.participantA : targetMatch?.participantB;
-
-      if (target.matchId && existingParticipant !== match.winner) {
-        nextTournament = propagateCompletedMatch(nextTournament, match);
-        changed = true;
-      }
-    }
-  }
-
-  return nextTournament;
-};
-
-const createWinnerBracketRounds = (participants: string[], bracketSize: number): Round[] => {
-  const winnerRoundCount = Math.log2(bracketSize);
-  const firstRoundMatchCount = bracketSize / 2;
-  const byeCount = bracketSize - participants.length;
-  const realFirstRoundMatchCount = firstRoundMatchCount - byeCount;
-  const rounds: Round[] = [];
-  let participantIndex = 0;
+  let winnerFinal: Match | undefined;
 
   for (let roundNumber = 1; roundNumber <= winnerRoundCount; roundNumber += 1) {
     const round = createRound(
@@ -381,36 +129,32 @@ const createWinnerBracketRounds = (participants: string[], bracketSize: number):
       roundNumber,
       'winner-bracket',
     );
-    const matchesCount = bracketSize / 2 ** roundNumber;
 
-    for (let matchIndex = 0; matchIndex < matchesCount; matchIndex += 1) {
-      const matchId = `de-wb-r${roundNumber}-m${matchIndex + 1}`;
+    for (let matchIndex = 0; matchIndex < bracketSize / 2 ** roundNumber; matchIndex += 1) {
+      const match = addMatch(round, winnerMatchId(roundNumber, matchIndex));
+      const halfIndex = Math.floor(matchIndex / 2);
+      const halfSlot = matchIndex % 2 === 0 ? 0 : 1;
+      const loser = match.status === MatchStatus.BYE ? null : match.loser;
 
-      if (roundNumber === 1 && matchIndex < realFirstRoundMatchCount) {
-        round.matches.push({
-          ...createEmptyMatch(matchId, round.id, roundNumber, 'winner-bracket'),
-          participantA: participants[participantIndex],
-          participantB: participants[participantIndex + 1],
-        });
-        participantIndex += 2;
-      } else if (roundNumber === 1) {
-        const participant = participants[participantIndex];
-        round.matches.push(createByeMatch(matchId, round.id, roundNumber, 'winner-bracket', participant));
-        participantIndex += 1;
+      if (roundNumber < winnerRoundCount) {
+        setSlot(winnerMatchId(roundNumber + 1, halfIndex), halfSlot, match.winner);
       } else {
-        round.matches.push(createEmptyMatch(matchId, round.id, roundNumber, 'winner-bracket'));
+        winnerFinal = match;
+      }
+
+      if (loserRoundCount > 0) {
+        if (roundNumber === 1) {
+          setSlot(loserMatchId(1, halfIndex), halfSlot, loser);
+        } else {
+          setSlot(loserMatchId(2 * (roundNumber - 1), matchIndex), 1, loser);
+        }
       }
     }
 
     rounds.push(round);
   }
 
-  return rounds;
-};
-
-const createLoserBracketRounds = (winnerRoundCount: number, bracketSize: number): Round[] => {
-  const loserRoundCount = Math.max(0, 2 * (winnerRoundCount - 1));
-  const rounds: Round[] = [];
+  let loserFinal: Match | undefined;
 
   for (let roundNumber = 1; roundNumber <= loserRoundCount; roundNumber += 1) {
     const round = createRound(
@@ -419,21 +163,97 @@ const createLoserBracketRounds = (winnerRoundCount: number, bracketSize: number)
       roundNumber,
       'loser-bracket',
     );
-    const matchesCount =
-      roundNumber % 2 === 1
-        ? bracketSize / 2 ** (Math.floor(roundNumber / 2) + 2)
-        : bracketSize / 2 ** (roundNumber / 2 + 1);
+    const matchCount = bracketSize / 2 ** (Math.ceil(roundNumber / 2) + 1);
 
-    for (let matchIndex = 0; matchIndex < Math.max(1, matchesCount); matchIndex += 1) {
-      round.matches.push(
-        createEmptyMatch(`de-lb-r${roundNumber}-m${matchIndex + 1}`, round.id, roundNumber, 'loser-bracket'),
-      );
+    for (let matchIndex = 0; matchIndex < matchCount; matchIndex += 1) {
+      const matchId = loserMatchId(roundNumber, matchIndex);
+      const slots = slotsById.get(matchId);
+      // Two winner bracket byes feed nobody into this match, so it does not exist.
+      const isEmpty = slots?.[0] === null && slots[1] === null;
+      const match = isEmpty ? undefined : addMatch(round, matchId);
+      const winner = isEmpty ? null : match?.winner;
+
+      if (roundNumber === loserRoundCount) {
+        loserFinal = match;
+      } else if (roundNumber % 2 === 1) {
+        setSlot(loserMatchId(roundNumber + 1, matchIndex), 0, winner);
+      } else {
+        setSlot(loserMatchId(roundNumber + 1, Math.floor(matchIndex / 2)), matchIndex % 2 === 0 ? 0 : 1, winner);
+      }
     }
 
     rounds.push(round);
   }
 
+  const winnerBracketWinner = winnerFinal?.winner;
+  const loserBracketWinner = loserRoundCount === 0 ? winnerFinal?.loser : loserFinal?.winner;
+
+  if (!winnerBracketWinner || !loserBracketWinner) {
+    return rounds;
+  }
+
+  const addGrandFinal = (roundNumber: number, name: string): Match => {
+    const round = createRound(`de-gf-r${roundNumber}`, name, roundNumber, 'grand-final');
+    const matchId = `de-gf-r${roundNumber}-m1`;
+    slotsById.set(matchId, [winnerBracketWinner, loserBracketWinner]);
+    rounds.push(round);
+    return addMatch(round, matchId);
+  };
+
+  const grandFinal = addGrandFinal(1, 'Grand Final');
+
+  if (bracketReset && grandFinal.winner === loserBracketWinner) {
+    addGrandFinal(2, 'Bracket Reset Final');
+  }
+
   return rounds;
+};
+
+/** Recomputes rounds, losses, eliminations, standings and status from the seeding and the given results. */
+const deriveTournament = (
+  tournament: DoubleEliminationTournament,
+  previousMatches: Match[],
+): DoubleEliminationTournament => {
+  const rounds = buildRounds(tournament.participants, previousMatches, tournament.settings.bracketReset);
+  const losses: Record<string, number> = Object.fromEntries(
+    tournament.participants.map((participant) => [participant, 0]),
+  );
+  const eliminated: string[] = [];
+
+  for (const round of rounds) {
+    const eliminatedInRound: string[] = [];
+
+    for (const { loser } of round.matches) {
+      if (loser) {
+        losses[loser] += 1;
+
+        if (losses[loser] >= 2) {
+          eliminatedInRound.push(loser);
+        }
+      }
+    }
+
+    // Within a round the order in which the results were entered decides, so keep the known order.
+    const entryIndex = (participant: string): number => {
+      const index = tournament.eliminated.indexOf(participant);
+      return index === -1 ? Number.MAX_SAFE_INTEGER : index;
+    };
+    eliminated.push(...eliminatedInRound.sort((a, b) => entryIndex(a) - entryIndex(b)));
+  }
+
+  const nextTournament = { ...tournament, rounds, losses, eliminated };
+
+  return {
+    ...nextTournament,
+    status: isDoubleEliminationComplete(nextTournament) ? TournamentStatus.COMPLETED : TournamentStatus.RUNNING,
+    standings: getDoubleEliminationStandings(nextTournament),
+  };
+};
+
+const ensureEnoughParticipants = (participants: string[]): void => {
+  if (participants.length < 2) {
+    throw new Error('A double elimination tournament needs at least two participants.');
+  }
 };
 
 export const createDoubleEliminationTournament = ({
@@ -441,9 +261,7 @@ export const createDoubleEliminationTournament = ({
   participants,
   bracketReset = true,
 }: CreateDoubleEliminationTournamentInput): DoubleEliminationTournament => {
-  if (participants.length < 2) {
-    throw new Error('A double elimination tournament needs at least two participants.');
-  }
+  ensureEnoughParticipants(participants);
 
   return {
     name,
@@ -464,27 +282,16 @@ export const createDoubleEliminationTournament = ({
 export const startDoubleEliminationTournament = (
   tournament: DoubleEliminationTournament,
 ): DoubleEliminationTournament => {
-  const bracketSize = nextPowerOfTwo(tournament.participants.length);
-  const winnerRoundCount = Math.log2(bracketSize);
-  const rounds = [
-    ...createWinnerBracketRounds(tournament.participants, bracketSize),
-    ...createLoserBracketRounds(winnerRoundCount, bracketSize),
-  ];
+  ensureEnoughParticipants(tournament.participants);
 
-  return updateStatusAndStandings(
-    propagateByes({
-      ...tournament,
-      status: TournamentStatus.RUNNING,
-      rounds,
-      standings: [],
-      placements: [],
-      losses: Object.fromEntries(
-        tournament.participants.map((participant) => [participant, tournament.losses[participant] ?? 0]),
-      ),
-      eliminated: tournament.eliminated.filter((participant) => tournament.participants.includes(participant)),
-    }),
-  );
+  return deriveTournament({ ...tournament, placements: [], eliminated: [] }, []);
 };
+
+/** Older versions could store running tournaments that never finish because of loser bracket byes. */
+export const repairDoubleEliminationTournament = (
+  tournament: DoubleEliminationTournament,
+): DoubleEliminationTournament =>
+  tournament.status === TournamentStatus.RUNNING ? deriveTournament(tournament, getAllMatches(tournament)) : tournament;
 
 export const updateDoubleEliminationMatchResult = (
   tournament: DoubleEliminationTournament,
@@ -492,32 +299,19 @@ export const updateDoubleEliminationMatchResult = (
   scoreA: number,
   scoreB: number,
 ): DoubleEliminationTournament => {
-  const match = getAllMatches(tournament).find((candidate) => candidate.id === matchId);
+  const matches = getAllMatches(tournament);
+  const match = matches.find((candidate) => candidate.id === matchId);
 
   if (!match) {
     throw new Error(`Unknown match: ${matchId}`);
   }
 
-  if (!isPlayable(match)) {
-    throw new Error('A double elimination match needs two active participants before a result can be entered.');
-  }
-
-  const participantA = match.participantA;
-  const participantB = match.participantB;
-
-  if (!participantA || !participantB) {
-    throw new Error('A double elimination match needs two active participants before a result can be entered.');
-  }
-
-  if ((tournament.losses[participantA] ?? 0) >= 2 || (tournament.losses[participantB] ?? 0) >= 2) {
-    throw new Error('Eliminated participants cannot be assigned to another match.');
-  }
-
   const completedMatch = completeMatch(match, { scoreA, scoreB }, { allowDraw: false });
-  let nextTournament = updateMatch(tournament, matchId, () => completedMatch);
-  nextTournament = propagateCompletedMatch(nextTournament, completedMatch, match);
 
-  return updateStatusAndStandings(nextTournament);
+  return deriveTournament(
+    tournament,
+    matches.map((candidate) => (candidate.id === matchId ? completedMatch : candidate)),
+  );
 };
 
 export const isDoubleEliminationComplete = (tournament: DoubleEliminationTournament): boolean => {
