@@ -3,14 +3,20 @@ import React from 'react';
 
 import { Standing } from 'types';
 
+const formatAverage = ({ played, points }: Standing): string =>
+  (played > 0 ? points / played : 0).toLocaleString('de-DE', { maximumFractionDigits: 2, minimumFractionDigits: 2 });
+
 interface StandingsTableProps {
   standings: Standing[];
+  /** Average points per played match. */
+  showAverage?: boolean;
   showBuchholz?: boolean;
   showLossesCount?: boolean;
 }
 
 const StandingsTable: React.FC<StandingsTableProps> = ({
   standings,
+  showAverage = false,
   showBuchholz = false,
   showLossesCount = false,
 }) => (
@@ -26,6 +32,7 @@ const StandingsTable: React.FC<StandingsTableProps> = ({
           <TableCell align="right">N</TableCell>
           {showLossesCount && <TableCell align="right">Niederlagen</TableCell>}
           <TableCell align="right">Punkte</TableCell>
+          {showAverage && <TableCell align="right">Schnitt</TableCell>}
           {showBuchholz && <TableCell align="right">Buchholz</TableCell>}
           <TableCell align="right">Scores</TableCell>
           <TableCell align="right">Diff</TableCell>
@@ -42,6 +49,7 @@ const StandingsTable: React.FC<StandingsTableProps> = ({
             <TableCell align="right">{standing.losses}</TableCell>
             {showLossesCount && <TableCell align="right">{standing.lossesCount ?? standing.losses}</TableCell>}
             <TableCell align="right">{standing.points}</TableCell>
+            {showAverage && <TableCell align="right">{formatAverage(standing)}</TableCell>}
             {showBuchholz && <TableCell align="right">{standing.buchholz ?? 0}</TableCell>}
             <TableCell align="right">
               {standing.scoreFor}:{standing.scoreAgainst}
