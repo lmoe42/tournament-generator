@@ -9,6 +9,7 @@ export enum TournamentTypes {
   AMERICANO = 'Americano',
   KAISER = 'Kaiserturnier',
   LADDER = 'Leiterturnier',
+  GAUNTLET = 'Gauntlet',
 }
 
 export enum TournamentStatus {
@@ -42,7 +43,8 @@ export type TournamentPhase =
   | 'consolation'
   | 'americano'
   | 'kaiser'
-  | 'ladder';
+  | 'ladder'
+  | 'gauntlet';
 
 export type MatchResult = {
   scoreA: number;
@@ -191,6 +193,11 @@ export type LadderTournament = GenericTournamentBase & {
   };
 };
 
+/** Gauntlet (stepladder): the lowest seeds start, and every winner plays the next higher seed up to seed 1. */
+export type GauntletTournament = GenericTournamentBase & {
+  type: TournamentTypes.GAUNTLET;
+};
+
 export type GenericTournament =
   | RoundRobinTournament
   | KnockoutTournament
@@ -199,7 +206,8 @@ export type GenericTournament =
   | ConsolationTournament
   | AmericanoTournament
   | KaiserTournament
-  | LadderTournament;
+  | LadderTournament
+  | GauntletTournament;
 
 export type TournamentSummary = {
   name: string;

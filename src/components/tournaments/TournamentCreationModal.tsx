@@ -18,6 +18,7 @@ import { createTournament } from 'logic/persistence';
 import { createChristmasTournament } from 'logic/christmasTournament';
 import { createConsolationTournament } from 'logic/consolationTournament';
 import { createDoubleEliminationTournament } from 'logic/doubleEliminationTournament';
+import { createGauntletTournament } from 'logic/gauntletTournament';
 import { createKaiserTournament } from 'logic/kaiserTournament';
 import { createKnockoutTournament } from 'logic/knockoutTournament';
 import { createLadderTournament } from 'logic/ladderTournament';
@@ -145,6 +146,8 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
         return createKaiserTournament({ name, participants, roundsCount: kaiserRoundsCount });
       case TournamentTypes.LADDER:
         return createLadderTournament({ name, participants, challengeRange: ladderChallengeRange });
+      case TournamentTypes.GAUNTLET:
+        return createGauntletTournament({ name, participants });
       case TournamentTypes.CHRISTMAS:
         return createChristmasTournament({ name, participants, thirdPlaceMatch });
       case TournamentTypes.STRONGMAN:
