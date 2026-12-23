@@ -47,6 +47,26 @@ export const getTournamentSummary = (tournament: Tournament): TournamentSummary 
         progress: totalFields > 0 ? Math.floor((challengesCount / totalFields) * 100) : 0,
       };
     }
+    case TournamentTypes.FREE_FOR_ALL: {
+      const lobbies = tournament.rounds.flatMap((round) => round.matches);
+      const completedFields = lobbies.filter((lobby) => lobby.status === MatchStatus.COMPLETED).length;
+      // Every round has the same number of lobbies, so the rounds still to come are known.
+      const totalFields = (tournament.rounds[0]?.matches.length ?? 0) * tournament.settings.roundsCount;
+
+      return {
+        name: tournament.name,
+        type: tournament.type,
+        participantsCount: tournament.participants.length,
+        primaryCount: {
+          label: 'Lobbys',
+          value: totalFields,
+        },
+        completedFields,
+        totalFields,
+        // Rounded down, so that only a complete tournament shows 100 %.
+        progress: totalFields > 0 ? Math.floor((completedFields / totalFields) * 100) : 0,
+      };
+    }
     case TournamentTypes.ROUND_ROBIN:
     case TournamentTypes.KNOCKOUT:
     case TournamentTypes.SWISS:

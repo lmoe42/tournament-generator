@@ -3,6 +3,7 @@ import {
   ChristmasTournament,
   ConsolationTournament,
   DoubleEliminationTournament,
+  FreeForAllTournament,
   GauntletTournament,
   GenericTournament,
   KaiserTournament,
@@ -37,6 +38,8 @@ export const getDefaultAmericanoSettings = (participantsCount: number): American
 export const DEFAULT_KAISER_ROUNDS = 5;
 
 export const DEFAULT_LADDER_CHALLENGE_RANGE = 2;
+
+export const DEFAULT_FREE_FOR_ALL_SETTINGS: FreeForAllTournament['settings'] = { lobbySize: 4, roundsCount: 3 };
 
 type CompleteMatchOptions = {
   allowDraw: boolean;
@@ -150,7 +153,9 @@ export const countDiscardedResults = (before: { rounds: Round[] }, after: { roun
   const getCompletedIds = (rounds: Round[]): string[] =>
     rounds
       .flatMap((round) => round.matches)
-      .filter((match) => match.status === MatchStatus.COMPLETED && match.result !== undefined)
+      .filter(
+        (match) => match.status === MatchStatus.COMPLETED && (match.result !== undefined || match.places !== undefined),
+      )
       .map((match) => match.id);
   const remainingIds = new Set(getCompletedIds(after.rounds));
 
@@ -283,6 +288,18 @@ const normalizeGauntlet = (tournament: Partial<GauntletTournament> & { name: str
   placements: tournament.placements ?? [],
 });
 
+const normalizeFreeForAll = (tournament: Partial<FreeForAllTournament> & { name: string }): FreeForAllTournament => ({
+  name: tournament.name,
+  participants: tournament.participants ?? [],
+  type: TournamentTypes.FREE_FOR_ALL,
+  status: tournament.status ?? TournamentStatus.DRAFT,
+  rounds: tournament.rounds ?? [],
+  standings: tournament.standings ?? [],
+  placements: tournament.placements ?? [],
+  tieBreakOrder: tournament.tieBreakOrder,
+  settings: { ...DEFAULT_FREE_FOR_ALL_SETTINGS, ...tournament.settings },
+});
+
 const normalizeChristmas = (tournament: Partial<ChristmasTournament> & { name: string }): ChristmasTournament => ({
   ...tournament,
   name: tournament.name,
@@ -323,6 +340,8 @@ export const normalizeTournament = (
       return normalizeLadder(tournament as Partial<LadderTournament> & { name: string });
     case TournamentTypes.GAUNTLET:
       return normalizeGauntlet(tournament as Partial<GauntletTournament> & { name: string });
+    case TournamentTypes.FREE_FOR_ALL:
+      return normalizeFreeForAll(tournament as Partial<FreeForAllTournament> & { name: string });
     case TournamentTypes.CHRISTMAS:
       return normalizeChristmas(tournament as Partial<ChristmasTournament> & { name: string });
     case TournamentTypes.STRONGMAN:

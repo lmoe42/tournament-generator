@@ -11,6 +11,8 @@ interface StandingsTableProps {
   /** Average points per played match. */
   showAverage?: boolean;
   showBuchholz?: boolean;
+  /** Draws, losses and scores, which only exist in matches between two sides. */
+  showDuelStats?: boolean;
   showLossesCount?: boolean;
 }
 
@@ -18,6 +20,7 @@ const StandingsTable: React.FC<StandingsTableProps> = ({
   standings,
   showAverage = false,
   showBuchholz = false,
+  showDuelStats = true,
   showLossesCount = false,
 }) => (
   <TableContainer component={Paper} variant="outlined">
@@ -28,14 +31,14 @@ const StandingsTable: React.FC<StandingsTableProps> = ({
           <TableCell>Teilnehmer</TableCell>
           <TableCell align="right">Spiele</TableCell>
           <TableCell align="right">S</TableCell>
-          <TableCell align="right">U</TableCell>
-          <TableCell align="right">N</TableCell>
+          {showDuelStats && <TableCell align="right">U</TableCell>}
+          {showDuelStats && <TableCell align="right">N</TableCell>}
           {showLossesCount && <TableCell align="right">Niederlagen</TableCell>}
           <TableCell align="right">Punkte</TableCell>
           {showAverage && <TableCell align="right">Schnitt</TableCell>}
           {showBuchholz && <TableCell align="right">Buchholz</TableCell>}
-          <TableCell align="right">Scores</TableCell>
-          <TableCell align="right">Diff</TableCell>
+          {showDuelStats && <TableCell align="right">Scores</TableCell>}
+          {showDuelStats && <TableCell align="right">Diff</TableCell>}
         </TableRow>
       </TableHead>
       <TableBody>
@@ -45,16 +48,18 @@ const StandingsTable: React.FC<StandingsTableProps> = ({
             <TableCell sx={{ fontWeight: 800 }}>{standing.participant}</TableCell>
             <TableCell align="right">{standing.played}</TableCell>
             <TableCell align="right">{standing.wins}</TableCell>
-            <TableCell align="right">{standing.draws}</TableCell>
-            <TableCell align="right">{standing.losses}</TableCell>
+            {showDuelStats && <TableCell align="right">{standing.draws}</TableCell>}
+            {showDuelStats && <TableCell align="right">{standing.losses}</TableCell>}
             {showLossesCount && <TableCell align="right">{standing.lossesCount ?? standing.losses}</TableCell>}
             <TableCell align="right">{standing.points}</TableCell>
             {showAverage && <TableCell align="right">{formatAverage(standing)}</TableCell>}
             {showBuchholz && <TableCell align="right">{standing.buchholz ?? 0}</TableCell>}
-            <TableCell align="right">
-              {standing.scoreFor}:{standing.scoreAgainst}
-            </TableCell>
-            <TableCell align="right">{standing.scoreDiff}</TableCell>
+            {showDuelStats && (
+              <TableCell align="right">
+                {standing.scoreFor}:{standing.scoreAgainst}
+              </TableCell>
+            )}
+            {showDuelStats && <TableCell align="right">{standing.scoreDiff}</TableCell>}
           </TableRow>
         ))}
       </TableBody>

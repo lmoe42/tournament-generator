@@ -10,6 +10,7 @@ export enum TournamentTypes {
   KAISER = 'Kaiserturnier',
   LADDER = 'Leiterturnier',
   GAUNTLET = 'Gauntlet',
+  FREE_FOR_ALL = 'Free-for-All',
 }
 
 export enum TournamentStatus {
@@ -44,7 +45,8 @@ export type TournamentPhase =
   | 'americano'
   | 'kaiser'
   | 'ladder'
-  | 'gauntlet';
+  | 'gauntlet'
+  | 'free-for-all';
 
 export type MatchResult = {
   scoreA: number;
@@ -62,6 +64,10 @@ export type Match = {
   /** Players of both sides when teams change per match; participantA and participantB then hold the team labels. */
   teamA?: [string, string];
   teamB?: [string, string];
+  /** Everyone in a lobby of more than two participants; participantA and participantB are then unused. */
+  lobbyParticipants?: string[];
+  /** Result of a lobby: the place of every participant, used instead of `result`. */
+  places?: Record<string, number>;
   groupId?: string;
   status: MatchStatus;
   result?: MatchResult;
@@ -198,6 +204,16 @@ export type GauntletTournament = GenericTournamentBase & {
   type: TournamentTypes.GAUNTLET;
 };
 
+/** Free-for-All: lobbies of several participants play for places, which give points for a common table. */
+export type FreeForAllTournament = GenericTournamentBase & {
+  type: TournamentTypes.FREE_FOR_ALL;
+  settings: {
+    /** Largest number of participants per lobby; it is also the number of points for a first place. */
+    lobbySize: number;
+    roundsCount: number;
+  };
+};
+
 export type GenericTournament =
   | RoundRobinTournament
   | KnockoutTournament
@@ -207,7 +223,8 @@ export type GenericTournament =
   | AmericanoTournament
   | KaiserTournament
   | LadderTournament
-  | GauntletTournament;
+  | GauntletTournament
+  | FreeForAllTournament;
 
 export type TournamentSummary = {
   name: string;
