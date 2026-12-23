@@ -8,6 +8,7 @@ import type {
   AmericanoTournament,
   ConsolationTournament,
   DoubleEliminationTournament,
+  KaiserTournament,
   KnockoutTournament,
   RoundRobinTournament,
   SwissTournament,
@@ -21,4 +22,5 @@ export type Tournament =
   | DoubleEliminationTournament
   | ConsolationTournament
   | AmericanoTournament
+  | KaiserTournament
   | ChristmasTournament;

@@ -4,6 +4,7 @@ import TournamentAmericano from 'components/americano/TournamentAmericano';
 import TournamentChristmas from 'components/christmas/TournamentChristmas';
 import TournamentConsolation from 'components/consolation/TournamentConsolation';
 import TournamentDoubleElimination from 'components/double-elimination/TournamentDoubleElimination';
+import TournamentKaiser from 'components/kaiser/TournamentKaiser';
 import TournamentKnockout from 'components/knockout/TournamentKnockout';
 import TournamentRoundRobin from 'components/round-robin/TournamentRoundRobin';
 import TournamentSwiss from 'components/swiss/TournamentSwiss';
@@ -43,6 +44,8 @@ const Tournament: React.FC = () => {
         return <TournamentConsolation initialTournament={selectedTournament} />;
       case TournamentTypes.AMERICANO:
         return <TournamentAmericano initialTournament={selectedTournament} />;
+      case TournamentTypes.KAISER:
+        return <TournamentKaiser initialTournament={selectedTournament} />;
       case TournamentTypes.CHRISTMAS:
         return <TournamentChristmas initialTournament={selectedTournament} />;
       default:

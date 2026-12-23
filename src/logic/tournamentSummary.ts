@@ -33,7 +33,8 @@ export const getTournamentSummary = (tournament: Tournament): TournamentSummary 
     case TournamentTypes.SWISS:
     case TournamentTypes.DOUBLE_ELIMINATION:
     case TournamentTypes.CONSOLATION:
-    case TournamentTypes.AMERICANO: {
+    case TournamentTypes.AMERICANO:
+    case TournamentTypes.KAISER: {
       const matches = tournament.rounds.flatMap((round) => round.matches);
       const playableMatches = matches.filter((match) => match.status !== MatchStatus.BYE);
       const completedMatches = playableMatches.filter((match) => match.status === MatchStatus.COMPLETED);

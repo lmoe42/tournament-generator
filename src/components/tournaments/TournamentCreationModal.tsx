@@ -18,10 +18,11 @@ import { createTournament } from 'logic/persistence';
 import { createChristmasTournament } from 'logic/christmasTournament';
 import { createConsolationTournament } from 'logic/consolationTournament';
 import { createDoubleEliminationTournament } from 'logic/doubleEliminationTournament';
+import { createKaiserTournament } from 'logic/kaiserTournament';
 import { createKnockoutTournament } from 'logic/knockoutTournament';
 import { createRoundRobinTournament } from 'logic/roundRobinTournament';
 import { createSwissTournament, getSwissWarnings, recommendSwissRounds } from 'logic/swissTournament';
-import { defaultScoring, getDefaultAmericanoSettings } from 'logic/tournamentCore';
+import { DEFAULT_KAISER_ROUNDS, defaultScoring, getDefaultAmericanoSettings } from 'logic/tournamentCore';
 import { ScoringConfig, Tournament, TournamentTypes } from 'types';
 import { useNavigate } from 'react-router-dom';
 
@@ -50,6 +51,7 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
   const [thirdPlaceMatch, setThirdPlaceMatch] = useState(false);
   const [swissRoundsCount, setSwissRoundsCount] = useState(3);
   const [americanoSettings, setAmericanoSettings] = useState(defaultAmericanoSettings);
+  const [kaiserRoundsCount, setKaiserRoundsCount] = useState(DEFAULT_KAISER_ROUNDS);
   const [bracketReset, setBracketReset] = useState(true);
   const [scoring, setScoring] = useState(defaultScoring);
   const [error, setError] = useState('');
@@ -77,6 +79,7 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
     setThirdPlaceMatch(false);
     setSwissRoundsCount(3);
     setAmericanoSettings(defaultAmericanoSettings);
+    setKaiserRoundsCount(DEFAULT_KAISER_ROUNDS);
     setBracketReset(true);
     setScoring(defaultScoring);
     setError('');
@@ -130,6 +133,8 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
         return createConsolationTournament({ name, participants });
       case TournamentTypes.AMERICANO:
         return createAmericanoTournament({ name, participants, ...americanoSettings });
+      case TournamentTypes.KAISER:
+        return createKaiserTournament({ name, participants, roundsCount: kaiserRoundsCount });
       case TournamentTypes.CHRISTMAS:
         return createChristmasTournament({ name, participants, thirdPlaceMatch });
       case TournamentTypes.STRONGMAN:
@@ -348,6 +353,18 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
               inputProps={{ min: 1 }}
             />
           </Box>
+        )}
+
+        {selectedType === TournamentTypes.KAISER && (
+          <TextField
+            label="Runden"
+            type="number"
+            value={kaiserRoundsCount}
+            onChange={(event) => setKaiserRoundsCount(Number(event.target.value))}
+            fullWidth
+            margin="normal"
+            inputProps={{ min: 1 }}
+          />
         )}
 
         {usesScoring && (
