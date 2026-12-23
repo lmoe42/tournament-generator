@@ -4,13 +4,14 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import ExistingTournaments from 'components/tournaments/ExistingTournaments';
+import LandingPage from 'components/app/LandingPage';
 import Tournament from 'components/tournaments/Tournament';
-import TournamentCreationModal from 'components/tournaments/TournamentCreationModal';
 import TrophyCeremony from 'components/tournaments/TrophyCeremony';
 import { getTournament, saveTournament } from 'logic/persistence';
 import { KaiserTournament, Match, TournamentStatus, TournamentTypes } from 'types';
 import { installMemoryLocalStorage } from '../christmas/helpers';
 import { NAME, Score, draft, fieldsOf, lineUp, start, winFor } from './helpers';
+import { chooseTournamentType } from '../chooseTournamentType';
 
 // Confetti draws on a canvas, which jsdom does not support; it is purely visual.
 vi.mock('react-confetti', () => ({ default: () => null }));
@@ -22,7 +23,7 @@ const renderAt = (path: string) =>
   render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
-        <Route path="/" element={<TournamentCreationModal open onClose={() => undefined} />} />
+        <Route path="/" element={<LandingPage />} />
         <Route path="/tournaments" element={<ExistingTournaments />} />
         <Route path="/tournament/:name" element={<Tournament />} />
         <Route path="/tournament/:name/results" element={<TrophyCeremony />} />
@@ -67,8 +68,7 @@ const playRound = (winners: string[]) => {
 };
 
 const selectKaiser = () => {
-  fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Turniertyp' }));
-  fireEvent.click(screen.getByRole('option', { name: 'Kaiserturnier' }));
+  chooseTournamentType('Kaiserturnier');
 };
 
 const fillForm = (participants: string[]) => {

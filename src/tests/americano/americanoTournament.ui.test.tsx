@@ -4,14 +4,15 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import ExistingTournaments from 'components/tournaments/ExistingTournaments';
+import LandingPage from 'components/app/LandingPage';
 import Tournament from 'components/tournaments/Tournament';
-import TournamentCreationModal from 'components/tournaments/TournamentCreationModal';
 import TrophyCeremony from 'components/tournaments/TrophyCeremony';
 import { createAmericanoTournament, startAmericanoTournament } from 'logic/americanoTournament';
 import { getTournament, saveTournament } from 'logic/persistence';
 import { AmericanoTournament, Match, MatchStatus, TournamentStatus, TournamentTypes } from 'types';
 import { installMemoryLocalStorage } from '../christmas/helpers';
 import { Score, allMatches, distinctScore, sittingOut, teamsOf } from './helpers';
+import { chooseTournamentType } from '../chooseTournamentType';
 
 // Confetti draws on a canvas, which jsdom does not support; it is purely visual.
 vi.mock('react-confetti', () => ({ default: () => null }));
@@ -24,7 +25,7 @@ const renderAt = (path: string) =>
   render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
-        <Route path="/" element={<TournamentCreationModal open onClose={() => undefined} />} />
+        <Route path="/" element={<LandingPage />} />
         <Route path="/tournaments" element={<ExistingTournaments />} />
         <Route path="/tournament/:name" element={<Tournament />} />
         <Route path="/tournament/:name/results" element={<TrophyCeremony />} />
@@ -67,8 +68,7 @@ const playOpenMatches = (score: (match: Match) => Score = () => [12, 12]) => {
 };
 
 const selectAmericano = () => {
-  fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Turniertyp' }));
-  fireEvent.click(screen.getByRole('option', { name: 'Americano' }));
+  chooseTournamentType('Americano');
 };
 
 const fillForm = (participants: string[]) => {
@@ -107,10 +107,10 @@ describe('Americano: dialog and draft page', () => {
     expect(screen.getByRole('button', { name: 'Starten' })).toBeTruthy();
   });
 
-  it('AC1: suggests the rounds when the participants are entered before the type is chosen', () => {
+  it('AC1: suggests the rounds from the entered participants', () => {
     renderAt('/');
-    fillForm(FOUR);
     selectAmericano();
+    fillForm(FOUR);
 
     expect(field('Runden').value).toBe('3');
   });

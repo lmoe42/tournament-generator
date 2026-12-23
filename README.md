@@ -6,6 +6,9 @@ kein Backend und keine Benutzerkonten.
 
 ## Turnierarten
 
+Ein neues Turnier beginnt auf der Startseite mit der Wahl der Turnierart. Danach fragt ein Dialog Turniername,
+Teilnehmer und die Optionen dieser Turnierart ab.
+
 | Typ               | Ablauf                                                                                      | Optionen beim Erstellen                                    |
 | ----------------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
 | Strongman         | Events (Gewicht, Wiederholungen, Zeit, eigene) mit Punkten je Platzierung                   | Events werden auf der Turnierseite angelegt                |
@@ -85,7 +88,8 @@ specs/            Freigegebene Feature-Spezifikationen
 2. Logik in `src/logic/` samt Tests schreiben.
 3. Den Typ in `normalizeTournament` (`tournamentCore.ts`) und `getTournamentSummary`
    (`tournamentSummary.ts`) ergänzen.
-4. Komponente anlegen und in `Tournament.tsx`, `TournamentCreationModal.tsx` und bei Bedarf in
+4. Kurzerklärung in `src/logic/tournamentTypes.ts` ergänzen; die Reihenfolge dort ist die auf der Startseite.
+5. Komponente anlegen und in `Tournament.tsx`, `TournamentCreationModal.tsx` und bei Bedarf in
    `TrophyCeremony.tsx` einbinden.
 
 ## Weitere Dokumente

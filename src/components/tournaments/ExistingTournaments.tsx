@@ -2,15 +2,15 @@ import AddIcon from '@mui/icons-material/Add';
 import { Box, Button, Grid2 as Grid, Paper, Stack, Typography } from '@mui/material';
 import React, { useState } from 'react';
 
-import TournamentCreationModal from 'components/tournaments/TournamentCreationModal';
 import TournamentOverview from 'components/tournaments/TournamentOverview';
 import { deleteTournament, getExistingTournaments } from 'logic/persistence';
 import { Tournament } from 'types';
 import { getTournamentSummary } from 'logic/tournamentSummary';
+import { useNavigate } from 'react-router-dom';
 
 const ExistingTournaments: React.FC = () => {
   const [existingTournaments, setExistingTournaments] = useState<Tournament[]>(() => getExistingTournaments());
-  const [createModalOpen, setCreateModalOpen] = useState(false);
+  const navigate = useNavigate();
 
   const tournamentSummaries = existingTournaments.map(getTournamentSummary);
   const participantsCount = tournamentSummaries.reduce((sum, summary) => sum + summary.participantsCount, 0);
@@ -39,7 +39,7 @@ const ExistingTournaments: React.FC = () => {
             Aktive Turniere, offene Ergebniseingaben und lokale Speicherstaende.
           </Typography>
         </Box>
-        <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateModalOpen(true)}>
+        <Button variant="contained" startIcon={<AddIcon />} onClick={() => navigate('/')}>
           Neues Turnier
         </Button>
       </Stack>
@@ -93,7 +93,7 @@ const ExistingTournaments: React.FC = () => {
         >
           <Typography variant="h6">Noch keine Turniere vorhanden.</Typography>
           <Typography color="text.secondary">Erstelle ein Turnier, um Teilnehmer und Events zu verwalten.</Typography>
-          <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateModalOpen(true)}>
+          <Button variant="contained" startIcon={<AddIcon />} onClick={() => navigate('/')}>
             Neues Turnier
           </Button>
         </Paper>
@@ -106,8 +106,6 @@ const ExistingTournaments: React.FC = () => {
           ))}
         </Grid>
       )}
-
-      <TournamentCreationModal open={createModalOpen} onClose={() => setCreateModalOpen(false)} />
     </Box>
   );
 };

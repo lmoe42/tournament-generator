@@ -1,10 +1,10 @@
 import React from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import LandingPage from 'components/app/LandingPage';
 import Tournament from 'components/tournaments/Tournament';
-import TournamentCreationModal from 'components/tournaments/TournamentCreationModal';
 import TrophyCeremony from 'components/tournaments/TrophyCeremony';
 import {
   assignChristmasPlayer,
@@ -28,6 +28,7 @@ import {
   playWholeTournament,
   seededRandom,
 } from './christmas/helpers';
+import { chooseTournamentType } from './chooseTournamentType';
 
 // Confetti draws on a canvas, which jsdom does not support; it is purely visual.
 vi.mock('react-confetti', () => ({ default: () => null }));
@@ -89,17 +90,20 @@ describe('Weihnachtsturnier UI', () => {
     render(
       <MemoryRouter initialEntries={['/']}>
         <Routes>
-          <Route path="/" element={<TournamentCreationModal open onClose={() => undefined} />} />
+          <Route path="/" element={<LandingPage />} />
           <Route path="/tournament/:name" element={<Tournament />} />
         </Routes>
       </MemoryRouter>,
     );
 
+    // A type without this setting must not offer it.
+    chooseTournamentType('Strongman');
     expect(screen.queryByLabelText('Spiel um Platz 3')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Andere Turnierart' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
+    chooseTournamentType('Weihnachtsturnier');
     fireEvent.change(screen.getByLabelText('Turniername'), { target: { value: 'Xmas 2026' } });
-    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Turniertyp' }));
-    fireEvent.click(screen.getByRole('option', { name: 'Weihnachtsturnier' }));
 
     const thirdPlaceToggle = screen.getByLabelText('Spiel um Platz 3') as HTMLInputElement;
     const initiallyOn = thirdPlaceToggle.checked;
