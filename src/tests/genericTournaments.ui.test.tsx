@@ -3,8 +3,8 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import LandingPage from 'components/app/LandingPage';
 import Tournament from 'components/tournaments/Tournament';
-import TournamentCreationModal from 'components/tournaments/TournamentCreationModal';
 import TrophyCeremony from 'components/tournaments/TrophyCeremony';
 import { createDoubleEliminationTournament, startDoubleEliminationTournament } from 'logic/doubleEliminationTournament';
 import { createKnockoutTournament, startKnockoutTournament } from 'logic/knockoutTournament';
@@ -13,6 +13,7 @@ import { createRoundRobinTournament, startRoundRobinTournament } from 'logic/rou
 import { createSwissTournament, startSwissTournament } from 'logic/swissTournament';
 import { GenericTournament, Match, MatchStatus, TournamentStatus } from 'types';
 import { installMemoryLocalStorage } from './christmas/helpers';
+import { chooseTournamentType } from './chooseTournamentType';
 
 // Confetti draws on a canvas, which jsdom does not support; it is purely visual.
 vi.mock('react-confetti', () => ({ default: () => null }));
@@ -24,7 +25,7 @@ const renderAt = (path: string) =>
   render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
-        <Route path="/" element={<TournamentCreationModal open onClose={() => undefined} />} />
+        <Route path="/" element={<LandingPage />} />
         <Route path="/tournament/:name" element={<Tournament />} />
         <Route path="/tournament/:name/results" element={<TrophyCeremony />} />
       </Routes>
@@ -75,8 +76,7 @@ const playOpenMatches = (scoreA = 2, scoreB = 1) => {
 };
 
 const selectType = (type: string) => {
-  fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Turniertyp' }));
-  fireEvent.click(screen.getByRole('option', { name: type }));
+  chooseTournamentType(type);
 };
 
 const fillForm = (participants: string[]) => {

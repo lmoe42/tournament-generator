@@ -1,16 +1,4 @@
-import {
-  Alert,
-  Box,
-  Button,
-  FormControlLabel,
-  MenuItem,
-  Modal,
-  Stack,
-  Switch,
-  TextField,
-  Typography,
-} from '@mui/material';
-import { visuallyHidden } from '@mui/utils';
+import { Alert, Box, Button, FormControlLabel, Modal, Stack, Switch, TextField, Typography } from '@mui/material';
 import React, { useState } from 'react';
 
 import { createAmericanoTournament } from 'logic/americanoTournament';
@@ -32,6 +20,7 @@ import {
   defaultScoring,
   getDefaultAmericanoSettings,
 } from 'logic/tournamentCore';
+import { TOURNAMENT_TYPE_EXPLANATIONS } from 'logic/tournamentTypes';
 import { ScoringConfig, Tournament, TournamentTypes } from 'types';
 import { useNavigate } from 'react-router-dom';
 
@@ -45,13 +34,12 @@ const scoringLabels: Record<keyof ScoringConfig, string> = {
 const defaultAmericanoSettings = getDefaultAmericanoSettings(0);
 
 interface TournamentCreationModalProps {
-  open: boolean; // Modal open state
+  type: TournamentTypes; // Type of the tournament to create
   onClose: () => void; // Function to close the modal
 }
 
-const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open, onClose }) => {
+const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ type, onClose }) => {
   const [tournamentName, setTournamentName] = useState('');
-  const [selectedType, setSelectedType] = useState(TournamentTypes.STRONGMAN);
   const [participantsText, setParticipantsText] = useState('');
   const [doubleRound, setDoubleRound] = useState(false);
   const [useGroupStage, setUseGroupStage] = useState(false);
@@ -79,30 +67,6 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
     return true;
   };
 
-  const resetForm = () => {
-    setTournamentName('');
-    setSelectedType(TournamentTypes.STRONGMAN);
-    setParticipantsText('');
-    setDoubleRound(false);
-    setUseGroupStage(false);
-    setGroupCount(2);
-    setQualifiersPerGroup(1);
-    setThirdPlaceMatch(false);
-    setSwissRoundsCount(3);
-    setAmericanoSettings(defaultAmericanoSettings);
-    setKaiserRoundsCount(DEFAULT_KAISER_ROUNDS);
-    setLadderChallengeRange(DEFAULT_LADDER_CHALLENGE_RANGE);
-    setFreeForAllSettings(DEFAULT_FREE_FOR_ALL_SETTINGS);
-    setBracketReset(true);
-    setScoring(defaultScoring);
-    setError('');
-  };
-
-  const handleClose = () => {
-    resetForm();
-    onClose();
-  };
-
   const parseParticipants = (text = participantsText): string[] => {
     return text
       .split(/[\n,]/)
@@ -116,16 +80,16 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
   };
 
   const usesScoring =
-    selectedType === TournamentTypes.ROUND_ROBIN ||
-    selectedType === TournamentTypes.SWISS ||
-    (selectedType === TournamentTypes.KNOCKOUT && useGroupStage);
+    type === TournamentTypes.ROUND_ROBIN ||
+    type === TournamentTypes.SWISS ||
+    (type === TournamentTypes.KNOCKOUT && useGroupStage);
   // Only the swiss system awards points for a bye.
   const scoringFields = (['win', 'draw', 'loss', 'bye'] as const).filter(
-    (field) => field !== 'bye' || selectedType === TournamentTypes.SWISS,
+    (field) => field !== 'bye' || type === TournamentTypes.SWISS,
   );
 
   const createTournamentByType = (name: string, participants: string[]): Tournament => {
-    switch (selectedType) {
+    switch (type) {
       case TournamentTypes.ROUND_ROBIN:
         return createRoundRobinTournament({ name, participants, doubleRound, scoring });
       case TournamentTypes.KNOCKOUT:
@@ -194,19 +158,17 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
       return;
     }
 
-    resetForm();
     onClose();
     navigate(`/tournament/${encodeURIComponent(name)}`);
   };
 
   return (
-    <Modal
-      open={open}
-      onClose={handleClose}
-      aria-labelledby="create-tournament-modal-title"
-      aria-describedby="create-tournament-modal-description"
-    >
+    <Modal open onClose={onClose}>
       <Box
+        role="dialog"
+        aria-modal
+        aria-labelledby="create-tournament-modal-title"
+        aria-describedby="create-tournament-modal-description"
         sx={{
           bgcolor: 'background.paper',
           borderRadius: 2,
@@ -222,11 +184,11 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
           width: 'calc(100% - 32px)',
         }}
       >
-        <Typography id="create-tournament-modal-title" variant="h6">
-          Neues Turnier
+        <Typography id="create-tournament-modal-title" variant="h6" component="h2">
+          {type}
         </Typography>
-        <Typography id="create-tournament-modal-description" sx={visuallyHidden}>
-          Enter a unique tournament name and choose a tournament type.
+        <Typography id="create-tournament-modal-description" variant="body2" color="text.secondary">
+          {TOURNAMENT_TYPE_EXPLANATIONS[type]}
         </Typography>
         {error && (
           <Alert severity="error" sx={{ mt: 2 }}>
@@ -244,44 +206,19 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
           margin="normal"
         />
         <TextField
-          select
-          label="Turniertyp"
-          value={selectedType}
-          onChange={(e) => {
-            const nextType = e.target.value as TournamentTypes;
-            setSelectedType(nextType);
-            if (nextType === TournamentTypes.SWISS) {
-              const participantCount = parseParticipants().length;
-              setSwissRoundsCount(participantCount > 0 ? recommendSwissRounds(participantCount) : 3);
-            }
-            if (nextType === TournamentTypes.AMERICANO) {
-              suggestAmericanoRounds(parseParticipants().length);
-            }
-          }}
-          fullWidth
-          margin="normal"
-        >
-          {Object.values(TournamentTypes).map((type) => (
-            <MenuItem key={type} value={type}>
-              {type}
-            </MenuItem>
-          ))}
-        </TextField>
-
-        <TextField
           label="Teilnehmer"
           value={participantsText}
           onChange={(e) => {
             setParticipantsText(e.target.value);
             setError('');
-            if (selectedType === TournamentTypes.SWISS) {
+            if (type === TournamentTypes.SWISS) {
               const participantCount = e.target.value
                 .split(/[\n,]/)
                 .map((participant) => participant.trim())
                 .filter(Boolean).length;
               setSwissRoundsCount(participantCount > 0 ? recommendSwissRounds(participantCount) : 3);
             }
-            if (selectedType === TournamentTypes.AMERICANO) {
+            if (type === TournamentTypes.AMERICANO) {
               suggestAmericanoRounds(parseParticipants(e.target.value).length);
             }
           }}
@@ -292,14 +229,14 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
           placeholder="Ein Teilnehmer pro Zeile oder per Komma getrennt"
         />
 
-        {selectedType === TournamentTypes.ROUND_ROBIN && (
+        {type === TournamentTypes.ROUND_ROBIN && (
           <FormControlLabel
             control={<Switch checked={doubleRound} onChange={(event) => setDoubleRound(event.target.checked)} />}
             label="Hin- und Rueckrunde"
           />
         )}
 
-        {selectedType === TournamentTypes.KNOCKOUT && (
+        {type === TournamentTypes.KNOCKOUT && (
           <Stack spacing={1}>
             <FormControlLabel
               control={<Switch checked={useGroupStage} onChange={(event) => setUseGroupStage(event.target.checked)} />}
@@ -332,7 +269,7 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
           </Stack>
         )}
 
-        {selectedType === TournamentTypes.SWISS && (
+        {type === TournamentTypes.SWISS && (
           <TextField
             label="Runden"
             type="number"
@@ -344,14 +281,14 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
           />
         )}
 
-        {selectedType === TournamentTypes.SWISS &&
+        {type === TournamentTypes.SWISS &&
           getSwissWarnings(parseParticipants().length, swissRoundsCount).map((warning) => (
             <Alert key={warning} severity="warning" sx={{ mt: 1 }}>
               {warning}
             </Alert>
           ))}
 
-        {selectedType === TournamentTypes.AMERICANO && (
+        {type === TournamentTypes.AMERICANO && (
           <Box sx={{ display: 'grid', gap: 1, gridTemplateColumns: '1fr 1fr', mt: 1 }}>
             <TextField
               label="Runden"
@@ -374,7 +311,7 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
           </Box>
         )}
 
-        {selectedType === TournamentTypes.KAISER && (
+        {type === TournamentTypes.KAISER && (
           <TextField
             label="Runden"
             type="number"
@@ -386,7 +323,7 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
           />
         )}
 
-        {selectedType === TournamentTypes.LADDER && (
+        {type === TournamentTypes.LADDER && (
           <TextField
             label="Maximaler Platzabstand"
             type="number"
@@ -398,7 +335,7 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
           />
         )}
 
-        {selectedType === TournamentTypes.FREE_FOR_ALL && (
+        {type === TournamentTypes.FREE_FOR_ALL && (
           <Box sx={{ display: 'grid', gap: 1, gridTemplateColumns: '1fr 1fr', mt: 1 }}>
             <TextField
               label="Lobbygröße"
@@ -437,7 +374,7 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
           </Box>
         )}
 
-        {selectedType === TournamentTypes.CHRISTMAS && (
+        {type === TournamentTypes.CHRISTMAS && (
           <FormControlLabel
             control={
               <Switch checked={thirdPlaceMatch} onChange={(event) => setThirdPlaceMatch(event.target.checked)} />
@@ -446,7 +383,7 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
           />
         )}
 
-        {selectedType === TournamentTypes.DOUBLE_ELIMINATION && (
+        {type === TournamentTypes.DOUBLE_ELIMINATION && (
           <FormControlLabel
             control={<Switch checked={bracketReset} onChange={(event) => setBracketReset(event.target.checked)} />}
             label="Bracket-Reset-Finale aktivieren"
@@ -454,7 +391,7 @@ const TournamentCreationModal: React.FC<TournamentCreationModalProps> = ({ open,
         )}
 
         <Stack direction={{ xs: 'column-reverse', sm: 'row' }} justifyContent="flex-end" spacing={1.5} sx={{ mt: 2 }}>
-          <Button onClick={handleClose}>Abbrechen</Button>
+          <Button onClick={onClose}>Andere Turnierart</Button>
           <Button variant="contained" color="primary" onClick={handleCreateTournament}>
             Turnier erstellen
           </Button>
