@@ -36,7 +36,7 @@ const TournamentAmericano: React.FC<TournamentAmericanoProps> = ({ initialTourna
 
   return (
     <GenericTournamentPage controller={controller} start={startAmericanoTournament}>
-      <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) 420px' } }}>
+      <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) 420px' } }}>
         <MatchRounds
           key={controller.revision}
           getNote={getPauseNote}
